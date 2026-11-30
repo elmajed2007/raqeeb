@@ -78,13 +78,33 @@ def run_role(pw, role, origin, mode, gate, emit, folder=None):
     return out
 
 
+def engine_name():
+    name = os.environ.get('RAQEEB_ENGINE', 'playwright').strip()
+    if name not in ('playwright', 'browser-use'):
+        raise ValueError('RAQEEB_ENGINE must be playwright or browser-use')
+    return name
+
+
 def execute(origin, mode, folder, emit, ledger):
     from playwright.sync_api import sync_playwright
     gate = PolicyGate(ledger)
+    if engine_name() == 'browser-use':  # ADR-001: the model proposes; gate, reviewer and verdict stay deterministic
+        import asyncio
+        from bu_engine import run_examiner
+        emit('examiner', 'فتح منصة المشاريع الاصطناعية؛ الفاحص نموذج عبر browser-use')
+        ex = asyncio.run(run_examiner(origin, mode, folder, emit, gate))
+        with sync_playwright() as pw:
+            emit('reviewer', 'إعادة تنفيذ مستقلة حتمية في متصفح منفصل')
+            rv = run_role(pw, 'reviewer', origin, mode, gate, emit)
+        return _merge(ex, rv)
     with sync_playwright() as pw:
         emit('examiner', 'فتح منصة المشاريع الاصطناعية في متصفح الفاحص')
         ex = run_role(pw, 'examiner', origin, mode, gate, emit, folder)
         emit('reviewer', 'إعادة تنفيذ مستقلة في متصفح منفصل')
         rv = run_role(pw, 'reviewer', origin, mode, gate, emit)
+    return _merge(ex, rv)
+
+
+def _merge(ex, rv):
     return [{'id': c['id'], 'label': c['label'], 'examiner': ex[c['id']]['obs'], 'reviewer': rv[c['id']]['obs'],
              'evidence': c['id'] + '.png', 'sha256': ex[c['id']]['sha256']} for c in SCENARIOS['cases']]

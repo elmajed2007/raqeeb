@@ -16,7 +16,7 @@ class QA(unittest.TestCase):
         port = 18765
         base = f'http://127.0.0.1:{port}'
         p = subprocess.Popen([sys.executable, 'run.py', '--port', str(port)], cwd=Path(__file__).parent,
-                             env=dict(os.environ), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                             env=dict(os.environ, RAQEEB_REPORTS=str(REPORTS)), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             for _ in range(80):
                 try:

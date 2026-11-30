@@ -1,0 +1,4 @@
+# Optional model-driven examiner (ADR-001). Python >= 3.11.
+# browser-use from the owner's fork, branch with the before_tool policy hook:
+browser-use @ git+https://github.com/elmajed2007/browser-use@raqeeb/before-tool-hook
+playwright==1.62.0

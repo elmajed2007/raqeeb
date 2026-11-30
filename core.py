@@ -106,6 +106,36 @@ class PolicyGate:
             return 'دور عنصر غير مسموح'
         return None
 
+    # ADR-001 L2 for model-written Python cells (browser-use). Defense in depth, not a sandbox: Python can reach the
+    # browser in ways no text check sees, so L1 (allowed_domains + route allowlist) and L3 (deterministic verdict) stay.
+    CELL_DENY = [
+        (re.compile(r'\b(import|from)\s+(os|sys|subprocess|socket|shutil|pathlib|urllib|requests|http|ctypes|importlib)\b'),
+         'استيراد وحدة نظام أو شبكة غير مسموح'),
+        (re.compile(r'\b(open|exec|eval|compile|__import__|http_get|upload_file)\s*\('), 'دالة نظام أو شبكة غير مسموحة'),
+        (re.compile(r'\b(file|chrome|devtools|javascript):', re.I), 'مخطط عنوان غير مسموح'),
+        (re.compile(r"""['"](Fetch|Network|Target|Browser|Storage|Page\.navigate)\b"""), 'أمر CDP غير مسموح'),
+    ]
+
+    def check_cell(self, code, origin):
+        if not isinstance(code, str) or len(code) > 8000:
+            return 'خلية غير صالحة'
+        for url in re.findall(r'https?://[^\s\'"()<>]+', code):
+            if not (url == origin or url.startswith(origin + '/')):
+                return 'عنوان خارج بيئة الاختبار: ' + url[:80]
+        for pattern, reason in self.CELL_DENY:
+            if pattern.search(code):
+                return reason
+        return None
+
+    def cell(self, actor, case_id, code, origin):
+        """Gate one model-written cell. Returns the denial reason (the cell must not run) or None."""
+        self.seq += 1
+        reason = self.check_cell(code, origin)
+        self.ledger.append({'act': f'ACT-{actor[0].upper()}{self.seq:04d}', 'actor': actor, 'case': case_id,
+                            'step': {'action': 'python', 'code': str(code)[:600]}, 'at': now(),
+                            'decision': 'deny' if reason else 'allow', **({'reason': reason} if reason else {})})
+        return reason
+
     def run(self, actor, case_id, step, execute):
         self.seq += 1
         entry = {'act': f'ACT-{actor[0].upper()}{self.seq:04d}', 'actor': actor, 'case': case_id,

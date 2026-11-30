@@ -1,4 +1,4 @@
-# رقيب | النسخة التنفيذية المحلية 0.3
+# رقيب | النسخة التنفيذية المحلية 0.4
 
 تدقيق قبول وظيفي قابل للتشغيل على منصة مقاولات اصطناعية مضمّنة، دون حساب أو مفتاح API. ليس تدقيقًا أمنيًا، وليس موصلًا عامًا لأي منصة.
 
@@ -69,5 +69,27 @@ python -m unittest -v test_acceptance test_mutations     # بالمتصفح، ن
 
 مراجع الموصلين: [OpenAI Responses](https://developers.openai.com/api/reference/resources/responses/methods/create) و[Claude Messages](https://platform.claude.com/docs/en/api/messages/create).
 
-## الخطوة التالية
-ربط محرك browser-use (نسخة المالك) كمقترِح يتحكم به نموذج، خلف البوابة نفسها. الشروط مفصلة في ADR-001.
+## الفاحص بالنموذج عبر browser-use (اختياري)
+يمكن أن يكون الفاحص نموذجًا لغويًا يقود المتصفح عبر [نسخة browser-use](https://github.com/elmajed2007/browser-use/tree/raqeeb/before-tool-hook)، بينما يبقى المراجع إعادة تنفيذ حتمية بـ Playwright، ويبقى الحكم للمرجع الحتمي. يتطلب هذا Python 3.11 أو أحدث.
+```bash
+python -m pip install -r requirements-bu.txt
+export RAQEEB_ENGINE=browser-use
+export RAQEEB_BU_LLM=anthropic:<model>     # أو openai:<model>؛ لا يُقبل نموذج bu-* الافتراضي المدفوع
+export ANTHROPIC_API_KEY=...                # أو OPENAI_API_KEY، محليًا فقط
+python run.py
+```
+
+طبقات الحماية الثلاث (ADR-001):
+1. **النطاق:** رقيب يشغّل Chromium بنفسه مع قائمة سماح للمسارات، وbrowser-use يتصل به عبر CDP مع `allowed_domains` محصورة في عنوان الاختبار.
+2. **الخلية:** كل خلية Python يكتبها النموذج تمر بـ `PolicyGate.cell` عبر الخطّاف `before_tool` قبل تنفيذها، وتُسجَّل في `ledger`. الخلية المرفوضة لا تُنفَّذ.
+3. **الحكم:** المراجع الحتمي والمرجع والتوقيع. النموذج لا يصدر حكمًا، وإذا لم يُكمل مهمته تصبح الحالة «يحتاج مراجعة»، لا «نجح».
+
+القياس عن بُعد في browser-use مطفأ (`ANONYMIZED_TELEMETRY=false`)، والحكم الداخلي فيه معطّل (`judge=False`).
+
+`test_bu_engine.py` يختبر هذا المسار دون أي اتصال بمزوّد، بنموذج محاكى يكتب خلايا حقيقية:
+- السيناريوهات الخمسة بالوضعين السليم والخلل.
+- خلية تحاول مغادرة البيئة، فتُرفض وتُسجَّل.
+- خلية تتحايل على الفحص النصي فتُنفَّذ، لكن طبقة النطاق توقفها.
+- نموذج لا يُكمل، فلا ينتج «نجح».
+
+لم يُشغَّل هذا المسار بعد بنموذج حقيقي، لأن ذلك يحتاج مفاتيحك.
