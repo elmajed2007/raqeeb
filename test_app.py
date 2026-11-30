@@ -40,8 +40,10 @@ class OwnWindow(unittest.TestCase):
                 except OSError:
                     pass
                 time.sleep(.1)
-            self.assertEqual([p['url'] for p in pages], [f'http://127.0.0.1:{port}/'])
-            self.assertIn('رقيب', pages[0]['title'])
+            room = [p for p in pages if p['url'] == f'http://127.0.0.1:{port}/']
+            self.assertEqual(len(room), 1)  # the dashboard, and the browser tab still empty: nothing else opened
+            self.assertEqual([p['url'] for p in pages if p not in room], ['about:blank'] * (len(pages) - 1))
+            self.assertIn('رقيب', room[0]['title'])
             self.assertTrue((home / 'd' / 'raqeeb' / 'qt-profile').exists())  # its own profile, not a browser's
         finally:
             app.terminate()
@@ -49,6 +51,53 @@ class OwnWindow(unittest.TestCase):
         time.sleep(.5)
         with self.assertRaises(OSError):
             urlopen(f'http://127.0.0.1:{port}/', timeout=1)
+
+
+BROWSER_PROBE = r"""
+import json, sys, threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtWebEngineCore import QWebEngineProfile
+from PySide6.QtWidgets import QApplication
+sys.path.insert(0, sys.argv[1])
+import raqeeb_app
+
+class Site(BaseHTTPRequestHandler):  # /login sets a session cookie, as a real app would after signing in
+    def log_message(self, *a): pass
+    def do_GET(self):
+        self.send_response(200)
+        if self.path == '/login':
+            self.send_header('Set-Cookie', 'sid=ok; Path=/; HttpOnly')
+        self.send_header('Content-Type', 'text/html'); self.end_headers(); self.wfile.write(b'<title>t</title>ok')
+site = HTTPServer(('127.0.0.1', 0), Site); threading.Thread(target=site.serve_forever, daemon=True).start()
+app = QApplication([])
+profile = QWebEngineProfile('probe', app)
+got = []
+b = raqeeb_app.Browser(profile, 'http://127.0.0.1:1', lambda url, jar: got.append((url, jar)) or 'started')
+loaded = []
+b.view.loadFinished.connect(loaded.append)
+b.view.load(QUrl(f'http://127.0.0.1:{site.server_port}/login'))
+def check():
+    if loaded and any(c['name'] == 'sid' for c in b.cookies.values()):
+        b.start_audit(); print(json.dumps({'got': got, 'note': b.note.text()})); app.quit()
+QTimer.singleShot(0, lambda: None); t = QTimer(); t.timeout.connect(check); t.start(100)
+QTimer.singleShot(15000, app.quit)
+app.exec()
+"""
+
+
+@unittest.skipUnless(HAVE_QT, 'PySide6-WebEngine not installed (requirements-app.txt)')
+class BrowserTab(unittest.TestCase):
+    def test_audit_button_hands_over_the_open_link_and_its_session(self):
+        env = dict(os.environ, QT_QPA_PLATFORM='offscreen')
+        if hasattr(os, 'geteuid') and os.geteuid() == 0:
+            env['QTWEBENGINE_DISABLE_SANDBOX'] = '1'
+        out = subprocess.run([sys.executable, '-c', BROWSER_PROBE, str(HERE)], env=env, capture_output=True, text=True, timeout=60)
+        line = [x for x in out.stdout.splitlines() if x.startswith('{')]
+        self.assertTrue(line, out.stderr[-800:])
+        (url, jar), = json.loads(line[0])['got']
+        self.assertTrue(url.endswith('/login'))
+        self.assertEqual([(c['name'], c['value'], c['httpOnly']) for c in jar], [('sid', 'ok', True)])
 
 
 if __name__ == '__main__':

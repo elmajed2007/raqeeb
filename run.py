@@ -4,7 +4,7 @@ from wsgiref.simple_server import make_server, WSGIServer
 from socketserver import ThreadingMixIn
 from urllib.parse import parse_qs
 
-from core import CASE_IDS, SCENARIOS, judge, now, overall, sign, validate_cases
+from core import CASE_IDS, SCENARIOS, judge, judge_site, now, overall, sign, validate_cases, validate_site_cases
 
 ROOT = Path(__file__).resolve().parent
 REPORTS = Path(os.environ.get('RAQEEB_REPORTS') or ROOT / 'reports')
@@ -12,12 +12,13 @@ ORIGIN = ''
 RUNS = {}
 LOCK = threading.Lock()
 KEEP_RUNS = 50
-FILES = {'report.json'} | {c + '.png' for c in CASE_IDS}
+FILES = {'report.json', 'page.png'} | {c + '.png' for c in CASE_IDS}
 FONTS = {p.name for p in (ROOT / 'raq' / 'fonts').glob('*.woff2')}
 VERSION = SCENARIOS['version']
+APP_TOKEN = os.environ.get('RAQEEB_APP_TOKEN', '')  # Raqeeb's own window may hand over its browser session
 
 
-def execute(rid, mode):
+def execute(rid, mode, url=None, cookies=None):
     events, ledger, started = [], [], now()
 
     def emit(actor, label, case=None, evidence=None):
@@ -34,17 +35,29 @@ def execute(rid, mode):
                 RUNS[rid]['live'] = {'actor': actor, 'seq': RUNS[rid].get('live', {}).get('seq', 0) + 1,
                                      'action': action, 'case': case}
 
-        from engine import execute as run_engine
-        cases = run_engine(ORIGIN, mode, folder, emit, ledger, frame)
-        emit('reviewer', 'مطابقة الملاحظات مع المرجع الحتمي وبصمات الأدلة')
-        validate_cases(cases)
-        review = judge(cases, folder)
+        if mode == 'url':  # read-only audit of the link the user opened; cookies live only in this call
+            from site_audit import execute_site, public_url
+            cases = execute_site(url, cookies, folder, emit, ledger, frame)
+            cookies = None
+            emit('reviewer', 'مطابقة نتيجتي الفحص في المتصفحين مع القواعد وبصمة الدليل')
+            validate_site_cases(cases)
+            review = judge_site(cases, folder)
+            extra = {'type': 'site', 'target': public_url(url),
+                     'environment': 'تدقيق قراءة فقط لرابط حقيقي: فتح وفحص دون نقر أو إدخال أو إرسال',
+                     'examiner': 'Playwright / Chromium (متصفح A) · فحوص حتمية',
+                     'reviewer': 'إعادة الفحص مستقلًّا في متصفح B + قواعد حتمية، ليست نموذج ذكاء اصطناعي'}
+        else:
+            from engine import execute as run_engine
+            cases = run_engine(ORIGIN, mode, folder, emit, ledger, frame)
+            emit('reviewer', 'مطابقة الملاحظات مع المرجع الحتمي وبصمات الأدلة')
+            validate_cases(cases)
+            review = judge(cases, folder)
+            extra = {'environment': 'محاكاة محلية مع بيانات اصطناعية', 'examiner': examiner_label(),
+                     'reviewer': 'إعادة تنفيذ مستقلة في متصفح B + مرجع حتمي، ليست نموذج ذكاء اصطناعي'}
         code, label = overall(review)
         emit('done', 'أُصدر التقرير الموقّع')
-        body = {'version': VERSION, 'run': rid, 'mode': mode, 'status': code, 'status_label': label,
-                'environment': 'محاكاة محلية مع بيانات اصطناعية', 'started_at': started, 'finished_at': now(),
-                'examiner': examiner_label(),
-                'reviewer': 'إعادة تنفيذ مستقلة في متصفح B + مرجع حتمي، ليست نموذج ذكاء اصطناعي',
+        body = {'version': VERSION, 'run': rid, 'mode': mode, 'status': code, 'status_label': label, **extra,
+                'started_at': started, 'finished_at': now(),
                 'cases': cases, 'review': review, 'events': events, 'ledger': ledger}
         result = sign(body, REPORTS)
         (folder / 'report.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
@@ -136,14 +149,36 @@ def serve(env, start):
         if env.get('HTTP_ORIGIN') != ORIGIN:
             return js({'error': 'الطلب يجب أن يأتي من لوحة رقيب المحلية'}, '403 Forbidden')
         args = parse_qs(env.get('QUERY_STRING', ''), keep_blank_values=True)
-        if set(args) != {'mode'} or len(args['mode']) != 1 or args['mode'][0] not in ('normal', 'fault'):  # A2-001
+        if set(args) != {'mode'} or len(args['mode']) != 1 or args['mode'][0] not in ('normal', 'fault', 'url'):  # A2-001
             return js({'error': 'سيناريو غير معروف'}, '400 Bad Request')
+        mode, url, cookies, plan = args['mode'][0], None, None, None
+        if mode == 'url':
+            from site_audit import validate_url, plan as site_plan, public_url
+            try:
+                if not env.get('CONTENT_TYPE', '').startswith('application/json'):
+                    raise ValueError('صيغة غير مدعومة')
+                size = int(env.get('CONTENT_LENGTH') or 0)
+                if not 0 < size <= 65536:
+                    raise ValueError('حجم الطلب غير مقبول')
+                req = json.loads(env['wsgi.input'].read(size))
+                if not isinstance(req, dict) or set(req) - {'url', 'cookies'}:
+                    raise ValueError('صيغة غير صالحة')
+                url = validate_url(req.get('url'), ORIGIN)
+                cookies = req.get('cookies')
+                if cookies is not None:  # only Raqeeb's own window, with its launch token, may hand over a session
+                    if not APP_TOKEN or env.get('HTTP_X_RAQEEB_APP') != APP_TOKEN:
+                        return js({'error': 'جلسة الدخول تُمرَّر من مستعرض رقيب فقط'}, '403 Forbidden')
+                    if not isinstance(cookies, list):
+                        raise ValueError('صيغة غير صالحة')
+            except (ValueError, AttributeError) as e:
+                return js({'error': str(e)}, '400 Bad Request')
+            plan = {'plan': site_plan(), 'target': public_url(url)}
         rid = uuid.uuid4().hex
         with LOCK:
             if any(r['state'] == 'running' for r in RUNS.values()):
                 return js({'error': 'سيناريو قيد التنفيذ'}, '409 Conflict')
-            RUNS[rid] = {'state': 'running', 'events': []}
-        threading.Thread(target=execute, args=(rid, args['mode'][0]), daemon=True).start()
+            RUNS[rid] = {'state': 'running', 'events': [], **(plan or {})}
+        threading.Thread(target=execute, args=(rid, mode, url, cookies), daemon=True).start()
         return js({'id': rid}, '202 Accepted')
     parts = path.strip('/').split('/')
     if method == 'GET' and len(parts) in (3, 4) and parts[:2] == ['api', 'run']:

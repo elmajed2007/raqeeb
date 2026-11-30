@@ -30,7 +30,9 @@ def http(url, headers, payload):
 
 def minimized(path):
     """Only a report whose signature verifies is summarised; its verdict is re-judged from its own observations."""
-    _, review = load_verified(path)
+    body, review = load_verified(path)
+    if body.get('type')=='site':  # 0.8: link audits are judged by rules only; the two-model review covers the built-in platform
+        raise ValueError('المراجعة بالنموذجين متاحة لتقارير المنصة المدمجة فقط في هذا الإصدار')
     rows=[]
     for v in review:
         if v['id']=='sum':

@@ -36,30 +36,41 @@ function show(data,id){
   const li=el('li',null,'case '+a.status), head=el('div',null,'case-head');
   head.append(chip(a.status,a.label),el('strong',r.cases[i].label));
   const link=el('a','صورة الدليل');link.href='/api/run/'+id+'/'+a.evidence;head.append(link);
-  const t=el('table'),hr=el('tr');['الحقل','المتوقع','الفاحص','المراجع'].forEach(h=>hr.append(el('th',h)));t.append(hr);
-  for(const f of a.fields){const tr=el('tr');[FIELD[f.field]||f.field,fmt(f.expected),fmt(f.examiner),fmt(f.reviewer)].forEach(v=>tr.append(el('td',v)));t.append(tr);}
+  const t=el('table'),hr=el('tr');[r.type==='site'?'الفحص':'الحقل',r.type==='site'?'القاعدة':'المتوقع','بصير (الفاحص)','برهان (المراجع)'].forEach(h=>hr.append(el('th',h)));t.append(hr);
+  for(const f of a.fields){const tr=el('tr');[f.name||FIELD[f.field]||f.field,fmt(f.expected),fmt(f.examiner),fmt(f.reviewer)].forEach(v=>tr.append(el('td',v)));t.append(tr);}
   li.append(head,t);if(!a.evidence_valid)li.append(el('p','بصمة الصورة لا تطابق التقرير','warn'));return li;
  }));
  $('#download').href='/api/run/'+id+'/report.json';
  $('#status').textContent='اكتمل التشغيل';
 }
 async function readError(response){try{return (await response.json()).error;}catch{return 'تعذّر الاتصال بلوحة رقيب ('+response.status+')';}}
-for(const b of buttons)b.addEventListener('click',async()=>{
- buttons.forEach(x=>x.disabled=true);
+// ---- Runs: the built-in platform (normal/fault) or a real link (mode=url, read-only).
+function begin(){
+ buttons.forEach(x=>x.disabled=true);$('#audit-go').disabled=true;
  $('#result').hidden=true;$('#events').replaceChildren();liveSeq=0;Room.reset();$('#status').textContent='يجري الآن…';
+}
+async function follow(id){
  try{
-  const response=await fetch('/api/run?mode='+b.dataset.mode,{method:'POST'});
-  if(!response.ok)throw Error(await readError(response));
-  const {id}=await response.json();
-  for(let i=0;i<200;i++){
+  for(let i=0;i<400;i++){
    const res=await fetch('/api/run/'+id);if(!res.ok)throw Error(await readError(res));
    const payload=await res.json();show(payload,id);
    if(payload.state==='done')return;
    await new Promise(r=>setTimeout(r,350));
   }
   throw Error('لم يصل التقرير خلال المهلة');
- }catch(e){$('#status').textContent=e.message;personas(null);}finally{buttons.forEach(x=>x.disabled=false);}
-});
+ }catch(e){$('#status').textContent=e.message;personas(null);}finally{buttons.forEach(x=>x.disabled=false);$('#audit-go').disabled=false;}
+}
+async function start(path,init){
+ begin();
+ try{const response=await fetch(path,{method:'POST',...init});if(!response.ok)throw Error(await readError(response));
+  const {id}=await response.json();await follow(id);}
+ catch(e){$('#status').textContent=e.message;personas(null);buttons.forEach(x=>x.disabled=false);$('#audit-go').disabled=false;}
+}
+for(const b of buttons)b.addEventListener('click',()=>start('/api/run?mode='+b.dataset.mode));
+$('#audit-form').addEventListener('submit',e=>{e.preventDefault();
+ start('/api/run?mode=url',{headers:{'Content-Type':'application/json'},body:JSON.stringify({url:$('#target-url').value.trim()})});});
+// Raqeeb's own window starts link audits from its browser tab (with the logged-in session) and hands the run here.
+window.raqeebFollow=(id,url)=>{begin();if(url)$('#target-url').value=url;follow(id);};
 fetch('/api/info').then(r=>r.ok?r.json():null).then(i=>{if(i&&i.engine==='browser-use')$('#engine-note').textContent='الفاحص نموذج '+i.model+' عبر browser-use خلف بوابة السياسات؛ المراجع والحكم حتميان ومحليان.';}).catch(()=>{});
 
 // ---- Settings: provider, model and keys are user settings, never constants. Keys are write-only from here.
@@ -87,7 +98,7 @@ function renderConfig(s){
   ['set-model','النموذج',ai?(NAMES[s.examiner.provider]+(s.examiner.model?' · '+s.examiner.model:' · لم يُحدَّد')):'غير مستخدم',ai&&!s.examiner.model],
   ['set-keys','المفاتيح',saved?saved+' محفوظ':'لا مفاتيح',ai&&!k.saved],
   ['set-browser','المتصفح',s.show_examiner_window?'نافذة ظاهرة + بث حي':'بث حي داخل الغرفة'],
-  ['set-target','المنصة المستهدفة','المنصة الاصطناعية المدمجة'],
+  ['set-target','المنصة المستهدفة','أي رابط · أو المدمجة'],
   ['set-review','المراجعة بالنموذجين',(s.review.openai_model||s.review.claude_model)?'مُعدّة':'غير مُعدّة']];
  $('#config').replaceChildren(...chips.map(([id,k2,v,warn])=>{const b=el('button',null,'chip-cfg'+(warn===true&&(id==='set-model'||id==='set-keys')?' warn':''));b.type='button';
   b.append(el('small',k2),el('b',v));b.addEventListener('click',()=>showSettings(true,id));return b;}));

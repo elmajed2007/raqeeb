@@ -2,7 +2,7 @@
 live view of the examiner, never the user's browser). Without PySide6 it falls back to a Chromium app window with its
 own profile. Closing the app stops the server this launcher started. Settings: ~/.config/raqeeb/env (chmod 600).
 """
-import ctypes, json, os, shutil, signal, subprocess, sys, time
+import secrets, ctypes, json, os, shutil, signal, subprocess, sys, time
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -102,6 +102,8 @@ def main():
     settings.migrate_env_file(CONFIG / 'env')  # 0.5 kept keys there; they now live in the keyring
     env = {**os.environ, **load_env(CONFIG / 'env')}
     env.setdefault('RAQEEB_REPORTS', str(DATA / 'reports'))
+    # A secret shared only by this launch's server and window: the window may hand its browser session to an audit.
+    env['RAQEEB_APP_TOKEN'] = os.environ['RAQEEB_APP_TOKEN'] = secrets.token_urlsafe(32)
     server, url = start_server(env, int(env.get('RAQEEB_PORT', '8765')))
 
     def on_signal(signum, frame):  # logout / kill: stop the server, then leave

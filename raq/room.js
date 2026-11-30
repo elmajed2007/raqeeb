@@ -10,7 +10,7 @@ const STAGES = [
   { k: 'recheck', ar: 'التحقق المستقل', en: 'INDEPENDENT RECHECK' }, { k: 'detect', ar: 'اكتشاف الأخطاء', en: 'ERROR DETECTION' },
   { k: 'evidence', ar: 'التحقق من الأدلة', en: 'EVIDENCE' }, { k: 'report', ar: 'التقرير النهائي', en: 'FINAL REPORT' }];
 const FIELD_AR = { names: 'الأسماء', count: 'العدد', total: 'الإجمالي', validation: 'رسالة التحقق' };
-const STEP_AR = { fill: 'إدخال', click: 'نقر زر الإضافة', reload: 'إعادة فتح الصفحة', python: 'خلية نموذج' };
+const STEP_AR = { fill: 'إدخال', click: 'نقر زر الإضافة', reload: 'إعادة فتح الصفحة', python: 'خلية نموذج', inspect: 'فحص الصفحة قراءةً فقط' };
 const ACTION_AR = { fill: 'يُدخل قيمة', click: 'ينقر زرًّا', reload: 'يعيد فتح الصفحة', python: 'ينفّذ خلية نموذج' };
 const PAL = k => k === 'inspector'
   ? { shell: '#eef2f6', shellShade: '#b8c4d0', joint: '#2a3442', outline: '#121a24', visor: '#050b14', accent: '#22d3ee', accentDeep: '#06424f', alert: '#ff8a1f', pass: '#34d399' }
@@ -32,13 +32,16 @@ function derive() {
   let idx = 0;
   if (last.actor === 'reviewer' && last.label.startsWith('مطابقة')) idx = 5;
   else if ((v.live && v.live.actor === 'reviewer') || ev.some(e => e.actor === 'reviewer')) idx = 4;
-  else if (v.live && v.live.actor === 'examiner') idx = v.live.action === 'fill' ? 2 : 3;
+  else if (v.live && v.live.actor === 'examiner') idx = v.live.action === 'fill' ? 2 : v.live.action === 'open' ? 1 : 3;
   else if (ev.some(e => e.actor === 'examiner')) idx = 1;
   S.last = idx;
   return { idx, running: true };
 }
+const plan = () => (S.view && S.view.plan) || (S.view && S.view.result && S.view.result.type === 'site' ? S.view.result.cases.map(c => ({ id: c.id, label: c.label, fields: Object.keys(c.examiner) })) : S.scen);
+const target = () => (S.view && (S.view.target || (S.view.result && S.view.result.target))) || '127.0.0.1 · /fixture';
+const site = () => !!(S.view && (S.view.plan || (S.view.result && S.view.result.type === 'site')));
 const recorded = actor => (S.view.events || []).filter(e => e.actor === actor && e.evidence).map(e => e.case);
-const label = id => (S.scen.find(c => c.id === id) || {}).label || id;
+const label = id => (plan().find(c => c.id === id) || {}).label || id;
 
 /* ---------------------------------------------------------------- pieces */
 const head = (ar, en, right) => `<div class="sh"><b>${esc(ar)}<small>${esc(en)}</small></b><span>${esc(right || '')}</span></div>`;
@@ -47,13 +50,13 @@ const row = (code, text, right, cls) => `<div class="row${cls ? ' ' + cls : ''}"
 const tag = (t, c) => `<span class="tag ${c}">${esc(t)}</span>`;
 function browser(who) {
   const u = who === 'reviewer', live = S.view.live || {}, mine = live.actor === who && S.frame;
-  return `<div class="br"><div class="bar"><i></i><i></i><i></i><span class="u">127.0.0.1 · /fixture</span><span class="who ${u ? 'u' : 'b'}">${u ? 'BROWSER B · BURHAN' : 'BROWSER A · BASEER'}</span></div>` +
+  return `<div class="br"><div class="bar"><i></i><i></i><i></i><span class="u">${esc(target())}</span><span class="who ${u ? 'u' : 'b'}">${u ? 'BROWSER B · BURHAN' : 'BROWSER A · BASEER'}</span></div>` +
     (mine ? `<img class="live" alt="آخر لقطة من متصفح ${u ? 'برهان' : 'بصير'}" src="${esc(S.frame)}">`
-      : `<div class="wait">${u ? 'برهان يفتح متصفحًا مستقلًا…' : 'بصير يفتح المنصة الاصطناعية…'}<code>127.0.0.1 · /fixture</code></div>`) + '</div>';
+      : `<div class="wait">${u ? 'برهان يفتح متصفحًا مستقلًا…' : site() ? 'بصير يفتح الرابط…' : 'بصير يفتح المنصة الاصطناعية…'}<code>${esc(target())}</code></div>`) + '</div>';
 }
 function progress(actor) {
   const done = recorded(actor), live = S.view.live || {};
-  return S.scen.map((c, i) => row(`TC-0${i + 1}`, c.label,
+  return plan().map((c, i) => row(`TC-0${i + 1}`, c.label,
     done.includes(c.id) ? tag('سُجّلت الملاحظة', actor === 'reviewer' ? 'u' : 'b') + ic('p')
       : live.actor === actor && live.case === c.id ? ic('w') : ic(String(i + 1)))).join('');
 }
@@ -66,26 +69,28 @@ function suite() {
 function defectCard() {
   const bad = failRows();
   if (!bad.length) {
+    const n = S.view.result.review.length;
+    if (site()) return `<div class="card okc"><div class="hd">لا عيوب<code>NO DEFECTS</code></div><div class="bd"><label>الفحوص</label><div class="v pass">${n}/${n}</div><label>بصير = برهان = القواعد</label><div>كل الفحوص مطابقة</div></div></div>`;
     const t = S.view.result.review.find(r => r.id === 'sum') || S.view.result.review[0];
     const f = t.fields.find(x => x.field === 'total') || t.fields[0];
-    return `<div class="card okc"><div class="hd">لا عيوب<code>NO DEFECTS</code></div><div class="bd"><label>${esc(FIELD_AR[f.field] || f.field)}</label><div class="v pass">${esc(fmtV(f.expected))}</div><label>الفاحص = المراجع = المرجع</label><div>${S.view.result.review.length}/${S.view.result.review.length} متطابقة</div></div></div>`;
+    return `<div class="card okc"><div class="hd">لا عيوب<code>NO DEFECTS</code></div><div class="bd"><label>${esc(FIELD_AR[f.field] || f.field)}</label><div class="v pass">${esc(fmtV(f.expected))}</div><label>الفاحص = المراجع = المرجع</label><div>${n}/${n} متطابقة</div></div></div>`;
   }
-  const b = bad[0], f = b.fields.find(x => String(x.examiner) !== String(x.expected) || String(x.reviewer) !== String(x.expected)) || b.fields[0];
+  const b = bad[0], f = b.fields.find(x => 'examiner_ok' in x ? !(x.examiner_ok && x.reviewer_ok) : String(x.examiner) !== String(x.expected) || String(x.reviewer) !== String(x.expected)) || b.fields[0];
   const agree = b.status === 'fail', more = bad.length > 1 ? `<div class="more">وفي ${bad.length - 1} حالة أخرى: ${esc(bad.slice(1).map(x => label(x.id)).join('، '))}</div>` : '';
   return `<div class="card"><div class="hd">${agree ? 'عيب مؤكَّد' : 'يحتاج مراجعة'}<code>DEFECT · ${esc(b.id.toUpperCase())}</code></div><div class="bd">` +
-    `<label>الحقل</label><div class="fld">${esc(FIELD_AR[f.field] || f.field)}</div><label>المتوقع (المرجع)</label><div class="v pass">${esc(fmtV(f.expected))}</div>` +
+    `<label>${f.name ? 'الفحص' : 'الحقل'}</label><div class="fld">${esc(f.name || FIELD_AR[f.field] || f.field)}</div><label>${f.name ? 'القاعدة' : 'المتوقع (المرجع)'}</label><div class="v pass">${esc(fmtV(f.expected))}</div>` +
     `<label>ما رآه بصير</label><div class="v bad">${esc(fmtV(f.examiner))}</div><label>ما رآه برهان</label><div class="v bad">${esc(fmtV(f.reviewer))}</div>` +
     `<div class="agree"><span>${agree ? 'تكرّر عند الطرفين' : 'اختلف الطرفان'}</span><code>${agree ? '2/2' : '1/2'}</code></div>${more}</div></div>`;
 }
 
 /* ---------------------------------------------------------------- panels */
-const planRows = () => S.scen.map((c, i) => row(`TC-0${i + 1}`, c.label, tag('بصير يُنفّذ', 'b') + tag('برهان يتحقق', 'u'))).join('');
+const planRows = () => plan().map((c, i) => row(`TC-0${i + 1}`, c.label, tag('بصير يُنفّذ', 'b') + tag('برهان يتحقق', 'u'))).join('');
 function panel(d) {
-  const n = S.scen.length;
+  const n = plan().length;
   if (d.idle) return head('جاهز', 'READY', n ? n + ' سيناريوهات' : '') + `<div class="list">${planRows()}</div>`;
   if (d.error) return head('توقّف التشغيل', 'RUN STOPPED', '') + `<div class="wait err">${esc(d.error)}<code>راجع «⚙ الإعدادات» ثم أعد التشغيل</code></div>`;
   const k = STAGES[d.idx].k, r = S.view.result;
-  if (k === 'plan') return head('خطة التدقيق', 'AUDIT PLAN', n + ' سيناريوهات') + `<div class="list">${planRows()}</div>`;
+  if (k === 'plan') return head(site() ? 'خطة تدقيق الرابط' : 'خطة التدقيق', 'AUDIT PLAN', site() ? n + ' فحوص · ' + target() : n + ' سيناريوهات') + `<div class="list">${planRows()}</div>`;
   if (!d.done && ['browse', 'entry', 'test'].includes(k))
     return head(STAGES[d.idx].ar, STAGES[d.idx].en, 'متصفح A') + `<div class="split live">${browser('examiner')}<div class="list sm">${progress('examiner')}</div></div>`;
   if (!d.done && k === 'recheck')
@@ -96,12 +101,12 @@ function panel(d) {
     const who = k === 'recheck' ? 'reviewer' : 'examiner', acts = r.ledger.filter(l => l.actor === who);
     const list = (k === 'entry' ? acts.filter(a => a.step.action === 'fill') : k === 'test' ? acts.filter(a => a.step.action !== 'fill') : acts).slice(0, 12);
     return head(STAGES[d.idx].ar, STAGES[d.idx].en, `${list.length} من ${acts.length} إجراءً · سجل البوابة`) +
-      `<div class="list">${list.map(a => row(a.act, `${label(a.case)} · ${a.step.label || (a.step.name ? 'نقر «' + a.step.name + '»' : STEP_AR[a.step.action] || a.step.action)}${a.step.value != null ? ' = ' + a.step.value : ''}`,
+      `<div class="list">${list.map(a => row(a.act, `${label(a.case)} · ${a.step.label || (a.step.name ? 'نقر «' + a.step.name + '»' : a.step.url ? 'فتح ' + a.step.url : STEP_AR[a.step.action] || a.step.action)}${a.step.value != null ? ' = ' + a.step.value : ''}`,
         tag(a.decision === 'allow' ? 'سمحت البوابة' : 'رفضت البوابة', who === 'reviewer' ? 'u' : 'b'))).join('')}</div>`;
   }
   if (k === 'detect') {
     const fails = r.review.filter(x => x.status === 'fail').length, passes = r.review.filter(x => x.status === 'pass').length;
-    return head('نتائج السيناريوهات', 'SCENARIO TEST SUITE', `نجح ${passes} · فشل ${fails}`) + `<div class="split"><div class="list">${suite()}</div>${defectCard()}</div>`;
+    return head(site() ? 'نتائج الفحوص' : 'نتائج السيناريوهات', 'SCENARIO TEST SUITE', `نجح ${passes} · فشل ${fails}`) + `<div class="split"><div class="list">${suite()}</div>${defectCard()}</div>`;
   }
   if (k === 'evidence') {
     const ok = r.review.filter(x => x.evidence_valid).length;
@@ -120,7 +125,7 @@ function panel(d) {
 
 /* ---------------------------------------------------------------- the rest of the room */
 function stats() {
-  const v = S.view, n = S.scen.length;
+  const v = S.view, n = plan().length;
   let L;
   if (v && v.state === 'done') {
     const r = v.result, de = r.review.filter(x => x.status === 'fail').length;
@@ -129,7 +134,7 @@ function stats() {
   } else {
     const obs = v ? recorded('examiner') : [];
     L = [['السيناريوهات', 'SCENARIOS', `${obs.length}/${n || '—'}`], ['الإجراءات', 'ACTIONS', v && v.live ? v.live.seq : 0],
-      ['الحقول المرصودة', 'FIELDS', S.scen.filter(c => obs.includes(c.id)).reduce((a, c) => a + c.fields.length, 0)], ['العيوب', 'DEFECTS', '—'], ['الأدلة', 'EVIDENCE', obs.length]];
+      ['الحقول المرصودة', 'FIELDS', plan().filter(c => obs.includes(c.id)).reduce((a, c) => a + c.fields.length, 0)], ['العيوب', 'DEFECTS', '—'], ['الأدلة', 'EVIDENCE', obs.length]];
   }
   $('stats').innerHTML = L.map(x => `<div class="stat${x[3] ? ' o' : ''}"><label>${x[0]}</label><small>${x[1]}</small><b>${esc(x[2])}</b></div>`).join('');
 }
@@ -146,9 +151,9 @@ function statuses(d) {
   if (d.idle) return ['في الانتظار', 'في الانتظار'];
   if (d.error) return ['توقّف', 'توقّف'];
   const live = S.view.live || {}, done = S.view.state === 'done', lb = live.case && !done ? ' · ' + label(live.case) : '', fail = hasDefect();
-  return { plan: ['يقرأ خطة السيناريوهات', 'يحمّل قواعد المرجع'], browse: ['يتصفّح المنصة', 'يراقب'],
+  return { plan: ['يقرأ خطة السيناريوهات', 'يحمّل قواعد المرجع'], browse: [site() ? 'يفتح الرابط' : 'يتصفّح المنصة', 'يراقب'],
     entry: [(done ? 'أدخل البيانات' : ACTION_AR[live.action] || 'يُدخل البيانات') + lb, 'يراقب الإدخال'],
-    test: [(done ? 'اختبر السيناريوهات' : ACTION_AR[live.action] || 'يختبر') + lb, 'يتابع'],
+    test: [(done ? (site() ? 'فحص الصفحة' : 'اختبر السيناريوهات') : site() ? 'يفحص الصفحة قراءةً فقط' : ACTION_AR[live.action] || 'يختبر') + lb, 'يتابع'],
     recheck: ['أنهى دوره', (done ? 'أعاد التنفيذ مستقلًا' : 'يعيد التنفيذ مستقلًا') + (live.actor === 'reviewer' ? lb : '')],
     detect: done ? (fail ? ['لاحظ قيمة مخالفة', 'رصد عيبًا مؤكَّدًا'] : ['لم يلاحظ مخالفات', 'لم يرصد عيوبًا']) : ['أنهى دوره', 'يطابق مع المرجع'],
     evidence: ['قدّم الصور والبصمات', 'تحقق من البصمات والتوقيع'], report: ['اكتملت المهمة', 'وقّع التقرير'] }[STAGES[d.idx].k];

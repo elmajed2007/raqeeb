@@ -88,11 +88,12 @@ def oracle():
 class PolicyGate:
     """Every browser action is a proposal checked here before it runs. Today the proposer is the reviewed
     scenario file; a model proposer (browser-use) must pass through the same gate. Denials are logged, never run."""
-    ALLOWED = {'fill': {'action', 'label', 'value'}, 'click': {'action', 'role', 'name'}, 'reload': {'action'}}
+    ALLOWED = {'fill': {'action', 'label', 'value'}, 'click': {'action', 'role', 'name'}, 'reload': {'action'},
+               'open': {'action', 'url'}, 'inspect': {'action'}}  # open/inspect: the read-only link audit (0.8)
     ROLES = {'button'}
 
-    def __init__(self, ledger):
-        self.ledger, self.seq = ledger, 0
+    def __init__(self, ledger, origin=None):
+        self.ledger, self.seq, self.origin = ledger, 0, origin
 
     def check(self, step):
         keys = self.ALLOWED.get(step.get('action'))
@@ -104,6 +105,10 @@ class PolicyGate:
             return 'قيمة غير صالحة'
         if step['action'] == 'click' and step['role'] not in self.ROLES:
             return 'دور عنصر غير مسموح'
+        if step['action'] == 'open' and not (self.origin and (step['url'] == self.origin or step['url'].startswith(self.origin + '/'))):
+            return 'فتح عنوان خارج المنصة المستهدفة'
+        if step['action'] in ('open', 'inspect') and not self.origin:
+            return 'الإجراء متاح في تدقيق الرابط فقط'
         return None
 
     # ADR-001 L2 for model-written Python cells (browser-use). Defense in depth, not a sandbox: Python can reach the
@@ -201,6 +206,48 @@ def judge(cases, folder):
     return out
 
 
+# ---------------------------------------------------------------- link audit (0.8): rule outcomes, not raw values
+def validate_site_cases(cases):
+    from site_audit import SITE_CASES, EVIDENCE
+    if not isinstance(cases, list) or [c.get('id') if isinstance(c, dict) else None for c in cases] != [c['id'] for c in SITE_CASES]:
+        raise ValueError('link audit cases are missing, duplicated or out of order')
+    for c, spec in zip(cases, SITE_CASES):
+        if set(c) != {'id', 'label', 'examiner', 'reviewer', 'evidence', 'sha256'} or c['evidence'] != EVIDENCE:
+            raise ValueError(f"case {c['id']}: unexpected fields")
+        if not isinstance(c['sha256'], str) or not re.fullmatch(r'[0-9a-f]{64}', c['sha256']):
+            raise ValueError(f"case {c['id']}: sha256 must be 64 hex characters")
+        names = {f for f, _, _ in spec['fields']}
+        for side in ('examiner', 'reviewer'):
+            obs = c[side]
+            if not isinstance(obs, dict) or set(obs) != names or any(
+                    not isinstance(v, dict) or set(v) != {'value', 'ok'} or not isinstance(v['ok'], bool) for v in obs.values()):
+                raise ValueError(f"case {c['id']}: {side} observations must cover {sorted(names)}")
+
+
+def judge_site(cases, folder):
+    """Per check: both browsers meet the rule -> pass; both break it -> fail (confirmed);
+    they disagree, or the evidence does not verify -> review."""
+    from site_audit import SITE_CASES
+    out = []
+    for c, spec in zip(cases, SITE_CASES):
+        img = folder / c['evidence']
+        valid = img.is_file() and hashlib.sha256(img.read_bytes()).hexdigest() == c['sha256']
+        rows, status = [], 'pass'
+        for f, name, rule in spec['fields']:
+            ex, rv = c['examiner'][f], c['reviewer'][f]
+            rows.append({'field': f, 'name': name, 'expected': rule, 'examiner': ex['value'], 'reviewer': rv['value'],
+                         'examiner_ok': ex['ok'], 'reviewer_ok': rv['ok']})
+            if ex['ok'] != rv['ok']:
+                status = 'review'
+            elif not ex['ok'] and status == 'pass':
+                status = 'fail'
+        if not valid:
+            status = 'review'
+        out.append({'id': c['id'], 'status': status, 'label': CASE_LABEL[status], 'evidence_valid': valid,
+                    'fields': rows, 'evidence': c['evidence']})
+    return out
+
+
 def overall(review):
     codes = {r['status'] for r in review}
     code = 'review' if 'review' in codes else 'fail' if 'fail' in codes else 'pass'
@@ -249,5 +296,8 @@ def load_verified(path):
     good = hmac.new(_key(path.parent.parent, create=False), _canonical(body), hashlib.sha256).hexdigest()
     if doc['integrity'].get('alg') != 'HMAC-SHA256' or not hmac.compare_digest(good, str(doc['integrity'].get('mac'))):
         raise IntegrityError('report signature does not verify: it was changed after it was issued')
+    if body.get('type') == 'site':
+        validate_site_cases(body.get('cases'))
+        return body, judge_site(body['cases'], path.parent)
     validate_cases(body.get('cases'))
     return body, judge(body['cases'], path.parent)
