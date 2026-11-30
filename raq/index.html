@@ -1,6 +1,27 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script><title>رقيب | غرفة التدقيق</title></head><body><main>
-<header><p class="tag">RAQEEB 0.5 · تدقيق القبول الوظيفي</p><h1>غرفة عمليات رقيب</h1><p>نفّذ رحلة مستخدم على منصة مشاريع اصطناعية، ثم راجع النتيجة والصور التي تثبتها.</p></header>
+<header><div class="topbar"><p class="tag">RAQEEB 0.6 · تدقيق القبول الوظيفي</p><button type="button" class="secondary small" id="open-settings" aria-expanded="false" aria-controls="settings">⚙ الإعدادات</button></div><h1>غرفة عمليات رقيب</h1><p>نفّذ رحلة مستخدم على منصة مشاريع اصطناعية، ثم راجع النتيجة والصور التي تثبتها.</p></header>
 <div class="grid"><section class="card persona" id="examiner" aria-busy="false" aria-label="الفاحص"><div class="bot cyan" aria-hidden="true"><i></i><b>••</b></div><h2>الفاحص</h2><p>ينفّذ الرحلة في متصفح مستقل ويسجّل ما يراه مع صورة لكل حالة.</p></section><section class="card persona" id="reviewer" aria-busy="false" aria-label="المراجع"><div class="bot amber" aria-hidden="true"><i></i><b>••</b></div><h2>المراجع</h2><p>يعيد الرحلة في متصفح ثانٍ منفصل، ثم يطابق الملاحظتين مع المرجع الحتمي وبصمة الدليل.</p></section></div>
-<section class="card" id="live-card" hidden><h2>البث الحي <span id="live-who" class="muted"></span></h2><img id="live" alt="آخر لقطة من المتصفح الذي يعمل الآن"></section><section class="card"><h2>اختبار منصة المشاريع</h2><div class="buttons"><button data-mode="normal">تشغيل الحالة السليمة</button><button class="secondary" data-mode="fault">تشغيل حالة خلل الإجمالي</button></div><p class="muted" id="engine-note">محلي فقط؛ لا يتصل بمنصات خارجية أو نماذج ذكاء اصطناعي.</p><p id="status" role="status">جاهز للتشغيل</p><ol id="events" aria-live="polite" aria-relevant="additions"></ol></section>
+<section class="card" id="settings" hidden aria-labelledby="settings-title"><h2 id="settings-title">الإعدادات</h2>
+<form id="settings-form" autocomplete="off">
+<fieldset><legend>محرك الفاحص</legend>
+<label class="row"><input type="radio" name="engine" value="playwright"> حتمي (Playwright) — دون نموذج أو مفتاح</label>
+<label class="row"><input type="radio" name="engine" value="browser-use"> نموذج لغوي عبر browser-use خلف بوابة السياسات</label>
+<label class="row"><input type="checkbox" name="show_examiner_window"> إظهار نافذة متصفح الفاحص أثناء العمل (إضافةً إلى البث الحي)</label>
+</fieldset>
+<fieldset><legend>نموذج الفاحص</legend>
+<label>المزوّد<select name="provider"><option value="anthropic">Anthropic</option><option value="openai">OpenAI</option><option value="google">Google</option></select></label>
+<label>اسم النموذج<input name="model" dir="ltr" spellcheck="false" placeholder="اكتب معرّف النموذج كما يسمّيه المزوّد"></label>
+</fieldset>
+<fieldset><legend>مفاتيح المزوّدين</legend>
+<p class="muted" id="key-backend"></p>
+<div id="keys"></div>
+</fieldset>
+<fieldset><legend>المراجعة الاختيارية بالنموذجين</legend>
+<label>نموذج OpenAI<input name="openai_model" dir="ltr" spellcheck="false"></label>
+<label>نموذج Claude<input name="claude_model" dir="ltr" spellcheck="false"></label>
+</fieldset>
+<div class="buttons"><button type="submit">حفظ</button><button type="button" class="secondary" id="close-settings">إغلاق</button></div>
+<p id="settings-status" role="status"></p>
+</form></section><section class="card" id="live-card" hidden><h2>البث الحي <span id="live-who" class="muted"></span></h2><img id="live" alt="آخر لقطة من المتصفح الذي يعمل الآن"></section><section class="card"><h2>اختبار منصة المشاريع</h2><div class="buttons"><button data-mode="normal">تشغيل الحالة السليمة</button><button class="secondary" data-mode="fault">تشغيل حالة خلل الإجمالي</button></div><p class="muted" id="engine-note">محلي فقط؛ لا يتصل بمنصات خارجية أو نماذج ذكاء اصطناعي.</p><p id="status" role="status">جاهز للتشغيل</p><ol id="events" aria-live="polite" aria-relevant="additions"></ol></section>
 <section class="card" id="result" hidden><h2 id="verdict"></h2><ul id="cases"></ul><a id="download" download="raqeeb-report.json">تنزيل التقرير بصيغة JSON</a></section>
 </main></body></html>

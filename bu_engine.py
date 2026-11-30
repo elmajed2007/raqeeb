@@ -6,7 +6,7 @@ elmajed2007/browser-use branch raqeeb/before-tool-hook). The model only reports 
 deterministic Playwright replay in engine.py, and the verdict comes from core.judge. A run the model does not
 finish yields missing observations, so its cases end in 'review', never 'pass'.
 """
-import hashlib, os, socket, tempfile
+import hashlib, os, shutil, socket, tempfile
 from pathlib import Path
 
 os.environ.setdefault('ANONYMIZED_TELEMETRY', 'false')  # ADR-001: browser-use telemetry is on by default
@@ -19,12 +19,31 @@ LLM_OVERRIDE = None  # tests inject a scripted Pydantic AI model here; never a d
 
 
 def resolve_llm():
+    """The examiner's model from Settings (provider + model + that provider's key), built with an explicit key so
+    nothing is read from or written to the process environment. Never the bu-* gateway default (ADR-001)."""
     if LLM_OVERRIDE is not None:
         return LLM_OVERRIDE
-    llm = os.environ.get('RAQEEB_BU_LLM', '').strip()
-    if not llm or llm.startswith('bu-'):  # ADR-001: an explicit OpenAI/Anthropic model, never the bu gateway default
-        raise RuntimeError('RAQEEB_BU_LLM must name a model, e.g. openai:<model> or anthropic:<model>')
-    return llm
+    from settings import ConfigError, KeyStore, effective
+    cfg = effective()
+    provider, model = cfg['provider'], cfg['model']
+    if not model or model.startswith('bu-'):
+        raise ConfigError('اختر نموذج الفاحص من الإعدادات قبل التشغيل بمحرك browser-use')
+    key = KeyStore().get(provider)
+    if not key:
+        raise ConfigError(f'لا يوجد مفتاح {provider} محفوظ؛ أضفه من الإعدادات')
+    if provider == 'anthropic':
+        from pydantic_ai.models.anthropic import AnthropicModel
+        from pydantic_ai.providers.anthropic import AnthropicProvider
+        return AnthropicModel(model, provider=AnthropicProvider(api_key=key))
+    if provider == 'openai':
+        from pydantic_ai.models.openai import OpenAIResponsesModel
+        from pydantic_ai.providers.openai import OpenAIProvider
+        return OpenAIResponsesModel(model, provider=OpenAIProvider(api_key=key))
+    if provider == 'google':
+        from pydantic_ai.models.google import GoogleModel
+        from pydantic_ai.providers.google import GoogleProvider
+        return GoogleModel(model, provider=GoogleProvider(api_key=key))
+    raise ConfigError('مزوّد غير معروف: ' + provider)
 
 
 def task_for(case, entry):
@@ -60,13 +79,13 @@ async def run_examiner(origin, mode, folder, emit, gate, frame=None):
     from browser_use import Agent, Browser
     from playwright.async_api import async_playwright
 
-    llm, port = resolve_llm(), _free_port()
+    llm, port = resolve_llm(), _free_port()  # fails before any browser starts if Settings are incomplete
     entry = origin + SCENARIOS['entry'] + '?mode=' + mode
     allowed = {entry, origin + '/fixture.js', origin + '/style.css'}
-    out = {}
+    out, scratch = {}, [tempfile.mkdtemp(prefix='raqeeb-bu-')]  # browser profile + per-case workspaces, removed at the end
     async with async_playwright() as pw:
         ctx = await pw.chromium.launch_persistent_context(
-            tempfile.mkdtemp(prefix='raqeeb-bu-'), executable_path=os.environ.get('RAQEEB_CHROMIUM') or None,
+            scratch[0], executable_path=os.environ.get('RAQEEB_CHROMIUM') or None,
             headless=not headed('examiner'), locale='ar-SA', viewport={'width': 1080, 'height': 670},
             args=[*CHROMIUM_ARGS, f'--remote-debugging-port={port}'], env={**os.environ, **BROWSER_ENV})
         await ctx.route('**/*', lambda r: r.continue_() if r.request.url in allowed else r.abort())
@@ -86,9 +105,11 @@ async def run_examiner(origin, mode, folder, emit, gate, frame=None):
                         live = next((p for p in reversed(ctx.pages) if p.url.startswith(origin)), page)
                         frame('examiner', await live.screenshot(type='jpeg', quality=60))
 
+                workspace = tempfile.mkdtemp(prefix='raqeeb-ws-')
+                scratch.append(workspace)
                 agent = Agent(task_for(case, entry), llm, browser=browser, judge=False, highlight_actions=False,
                               output_model_schema=output_model(case), before_tool=before, after_tool=after,
-                              workspace=tempfile.mkdtemp(prefix='raqeeb-ws-'))
+                              workspace=workspace)
                 result = await agent.run(max_steps=MAX_STEPS, timeout=CASE_TIMEOUT_S)
                 got = result.structured_output if result.status == 'completed' else None
                 obs = got.model_dump() if hasattr(got, 'model_dump') else {}
@@ -102,4 +123,6 @@ async def run_examiner(origin, mode, folder, emit, gate, frame=None):
         finally:
             await browser.stop()
             await ctx.close()
+            for d in scratch:
+                shutil.rmtree(d, ignore_errors=True)
     return out

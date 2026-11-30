@@ -93,6 +93,13 @@ def assess(rows,config,transport=http):
                          'agreement':all(d==row['result'] for d in signals.values())})
     return {'providers':verdicts,'comparison':per_case,'note':'Model opinions never override deterministic results.'}
 
+def review_config():
+    """Models and keys for the optional two-model review: Settings (models + keyring), env variables overriding."""
+    import settings
+    s,store=settings.load(),settings.KeyStore()
+    return {'openai':(os.environ.get('RAQEEB_OPENAI_MODEL','').strip() or s['review']['openai_model'], store.get('openai') or ''),
+            'claude':(os.environ.get('RAQEEB_CLAUDE_MODEL','').strip() or s['review']['claude_model'], store.get('anthropic') or '')}
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('report',type=Path)
@@ -104,10 +111,9 @@ def main():
         print('Report refused: '+str(e),file=sys.stderr);return 4
     if not a.send_synthetic:
         print(json.dumps({'mode':'preview_no_network','data':rows},indent=2));return 0
-    names={'openai':('RAQEEB_OPENAI_MODEL','OPENAI_API_KEY'),'claude':('RAQEEB_CLAUDE_MODEL','ANTHROPIC_API_KEY')}
-    cfg={p:tuple(os.environ.get(v,'').strip() for v in vs) for p,vs in names.items()}
+    cfg=review_config()
     if not all(all(pair) for pair in cfg.values()):
-        print('Set both model IDs and both API keys through local environment variables.',file=sys.stderr);return 2
+        print('Set both review models and both API keys in Raqeeb Settings (or the environment variables).',file=sys.stderr);return 2
     out=assess(rows,cfg)
     print(json.dumps(out,indent=2))
     return 0 if all(x['state']=='reviewed' for x in out['providers'].values()) else 3

@@ -1,4 +1,4 @@
-# رقيب | النسخة التنفيذية المحلية 0.5
+# رقيب | النسخة التنفيذية المحلية 0.6
 
 تدقيق قبول وظيفي قابل للتشغيل على منصة مقاولات اصطناعية مضمّنة، دون حساب أو مفتاح API. ليس تدقيقًا أمنيًا، وليس موصلًا عامًا لأي منصة.
 
@@ -31,9 +31,8 @@ python run.py
 رقيب تطبيق مستقل باسمه وأيقونته، بمحرك عرض مدمج (Qt WebEngine)، ولا يُفتح في متصفحك. فيه نافذة واحدة تجمع لوحة التحكم و**البث الحي** لمتصفح الفاحص ثم المراجع أثناء العمل.
 ```bash
 sudo apt install libxcb-cursor0                 # مكتبة نظام تحتاجها Qt 6.5 وما بعدها
-pip install -r requirements-app.txt             # PySide6 + Qt WebEngine (يتطلب glibc 2.34 أو أحدث)
-./install-desktop.sh                            # الفاحص الحتمي (دون مفتاح)
-./install-desktop.sh --browser-use              # الفاحص بالنموذج؛ يطلب المفتاح دون أن يظهر ويحفظه في ~/.config/raqeeb/env بصلاحية 600
+pip install -r requirements-app.txt             # PySide6 + Qt WebEngine + keyring (يتطلب glibc 2.34 أو أحدث)
+./install-desktop.sh                            # إدخال قائمة التطبيقات؛ المزوّد والمفتاح من «⚙ الإعدادات» داخل التطبيق
 ```
 ثم افتح «رقيب» من قائمة التطبيقات.
 
@@ -88,15 +87,25 @@ python -m unittest -v test_acceptance test_mutations     # بالمتصفح، ن
 
 مراجع الموصلين: [OpenAI Responses](https://developers.openai.com/api/reference/resources/responses/methods/create) و[Claude Messages](https://platform.claude.com/docs/en/api/messages/create).
 
+## الإعدادات: المحرك والمزوّد والنموذج والمفاتيح
+هذه كلها إعدادات تُضبط من زر **«⚙ الإعدادات»** داخل رقيب، وليست ثوابت في الكود:
+- **محرك الفاحص:** حتمي (Playwright)، أو نموذج لغوي عبر browser-use.
+- **المزوّد:** Anthropic أو OpenAI أو Google.
+- **النموذج:** اسم حر كما يسمّيه المزوّد. نماذج `bu-*` المدفوعة عبر خدمة browser-use مرفوضة.
+- **المفتاح:** مفتاح لكل مزوّد، يُحفظ في **حلقة مفاتيح النظام** (GNOME Keyring عبر `keyring`). إن لم تتوفر يُحفظ في ملف خاص `~/.config/raqeeb/secrets.json` بصلاحية 600. لا يُعاد المفتاح من الخادم أبدًا، ولا يُكتب في أي تقرير. تعرض الواجهة آخر 4 أحرف فقط.
+- **نماذج المراجعة الاختيارية:** للمراجعة بالنموذجين.
+- **إظهار نافذة متصفح الفاحص.**
+
+التغيير يسري على التشغيل التالي دون إعادة تشغيل. إذا كانت الإعدادات ناقصة يتوقف التشغيل برسالة واضحة قبل أن يبدأ أي متصفح.
+
+للتشغيل الآلي (CI) يمكن تجاوز الإعدادات بمتغيرات البيئة: `RAQEEB_ENGINE`، و`RAQEEB_BU_LLM=provider:model`، و`RAQEEB_HEADED`، و`ANTHROPIC_API_KEY` وأمثاله.
+
 ## الفاحص بالنموذج عبر browser-use (اختياري)
-يمكن أن يكون الفاحص نموذجًا لغويًا يقود المتصفح عبر [نسخة browser-use](https://github.com/elmajed2007/browser-use/tree/raqeeb/before-tool-hook)، بينما يبقى المراجع إعادة تنفيذ حتمية بـ Playwright، ويبقى الحكم للمرجع الحتمي. يتطلب هذا Python 3.11 أو أحدث.
+يمكن أن يكون الفاحص نموذجًا لغويًا يقود المتصفح عبر [نسخة browser-use](https://github.com/elmajed2007/browser-use/tree/raqeeb/before-tool-hook)، بينما يبقى المراجع إعادة تنفيذ حتمية بـ Playwright، ويبقى الحكم للمرجع الحتمي. يتطلب هذا Python 3.11 أو أحدث:
 ```bash
 python -m pip install -r requirements-bu.txt
-export RAQEEB_ENGINE=browser-use
-export RAQEEB_BU_LLM=anthropic:<model>     # أو openai:<model>؛ لا يُقبل نموذج bu-* الافتراضي المدفوع
-export ANTHROPIC_API_KEY=...                # أو OPENAI_API_KEY، محليًا فقط
-python run.py
 ```
+ثم اختر المحرك والمزوّد والنموذج وأدخل المفتاح من «⚙ الإعدادات».
 
 طبقات الحماية الثلاث (ADR-001):
 1. **النطاق:** رقيب يشغّل Chromium بنفسه مع قائمة سماح للمسارات، وbrowser-use يتصل به عبر CDP مع `allowed_domains` محصورة في عنوان الاختبار.

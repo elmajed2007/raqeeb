@@ -41,7 +41,7 @@ def execute(rid, mode):
         emit('done', 'أُصدر التقرير الموقّع')
         body = {'version': VERSION, 'run': rid, 'mode': mode, 'status': code, 'status_label': label,
                 'environment': 'محاكاة محلية مع بيانات اصطناعية', 'started_at': started, 'finished_at': now(),
-                'examiner': 'Playwright / Chromium (متصفح A)',
+                'examiner': examiner_label(),
                 'reviewer': 'إعادة تنفيذ مستقلة في متصفح B + مرجع حتمي، ليست نموذج ذكاء اصطناعي',
                 'cases': cases, 'review': review, 'events': events, 'ledger': ledger}
         result = sign(body, REPORTS)
@@ -49,7 +49,9 @@ def execute(rid, mode):
         with LOCK:
             RUNS[rid].update(state='done', result=result)
     except Exception as e:
-        emit('error', 'تعذّر إكمال التشغيل: ' + type(e).__name__)
+        from settings import ConfigError
+        emit('error', ('تعذّر بدء التشغيل: ' + str(e)) if isinstance(e, ConfigError) else
+             'تعذّر إكمال التشغيل: ' + type(e).__name__)
     finally:
         with LOCK:
             if RUNS[rid]['state'] == 'running':
@@ -58,6 +60,14 @@ def execute(rid, mode):
             finished = [k for k, v in RUNS.items() if v['state'] != 'running']
             for k in finished[:-KEEP_RUNS]:
                 RUNS.pop(k, None)
+
+
+def examiner_label():  # provider and model only, never a key
+    from settings import effective
+    cfg = effective()
+    if cfg['engine'] == 'browser-use':
+        return f"نموذج {cfg['provider']}:{cfg['model']} عبر browser-use خلف بوابة السياسات (متصفح A)"
+    return 'Playwright / Chromium (متصفح A)'
 
 
 HOST_MSG = ('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>رقيب</title>'
@@ -87,10 +97,34 @@ def serve(env, start):
                 'text/css; charset=utf-8' if name.endswith('.css') else
                 'image/svg+xml' if name.endswith('.svg') else 'text/html; charset=utf-8')
         return response((ROOT / 'raq' / name).read_bytes(), kind=kind)
-    if method == 'GET' and path == '/api/info':  # which examiner is active; never the key
-        engine = os.environ.get('RAQEEB_ENGINE', 'playwright')
-        return js({'version': VERSION, 'engine': engine,
-                   'model': os.environ.get('RAQEEB_BU_LLM', '') if engine == 'browser-use' else ''})
+    if method == 'GET' and path == '/api/info':  # which examiner is active; never a key
+        from settings import effective
+        cfg = effective()
+        return js({'version': VERSION, 'engine': cfg['engine'],
+                   'model': f"{cfg['provider']}:{cfg['model']}" if cfg['engine'] == 'browser-use' else ''})
+    if path == '/api/settings':
+        import settings
+        if method == 'GET':
+            return js(settings.public_view())
+        if method == 'POST':
+            if env.get('HTTP_ORIGIN') != ORIGIN:
+                return js({'error': 'الطلب يجب أن يأتي من لوحة رقيب المحلية'}, '403 Forbidden')
+            if not env.get('CONTENT_TYPE', '').startswith('application/json'):
+                return js({'error': 'صيغة غير مدعومة'}, '415 Unsupported Media Type')
+            try:
+                size = int(env.get('CONTENT_LENGTH') or 0)
+                if not 0 < size <= 8192:
+                    raise ValueError('حجم الطلب غير مقبول')
+                body = json.loads(env['wsgi.input'].read(size))
+                if not isinstance(body, dict):
+                    raise ValueError('صيغة غير صالحة')
+                with LOCK:
+                    if any(r['state'] == 'running' for r in RUNS.values()):
+                        return js({'error': 'لا يمكن تغيير الإعدادات أثناء التشغيل'}, '409 Conflict')
+                settings.apply(body)
+            except (ValueError, AttributeError) as e:
+                return js({'error': str(e)}, '400 Bad Request')
+            return js(settings.public_view())
     if method == 'POST' and path == '/api/run':
         if env.get('HTTP_ORIGIN') != ORIGIN:
             return js({'error': 'الطلب يجب أن يأتي من لوحة رقيب المحلية'}, '403 Forbidden')

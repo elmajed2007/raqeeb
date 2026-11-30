@@ -2,3 +2,5 @@
 # Linux wheels need glibc >= 2.34 (Pop!_OS / Ubuntu 22.04 or newer).
 PySide6==6.12.0
 PySide6-WebEngine==6.12.0.140
+
+keyring>=25

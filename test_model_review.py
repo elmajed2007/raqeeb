@@ -1,3 +1,4 @@
+import testenv  # noqa: F401
 import json
 import unittest
 from urllib.error import HTTPError

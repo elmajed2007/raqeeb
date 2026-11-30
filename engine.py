@@ -17,8 +17,9 @@ BROWSER_ENV = {'LANGUAGE': 'ar'}  # Chrome on Linux takes its UI language from L
 
 
 def headed(role):
-    """RAQEEB_HEADED=1 shows the examiner's browser so the run can be watched; the reviewer always stays hidden."""
-    return role == 'examiner' and os.environ.get('RAQEEB_HEADED', '').strip() == '1'
+    """Settings «إظهار نافذة الفاحص» (or RAQEEB_HEADED=1): show the examiner's browser; the reviewer stays hidden."""
+    from settings import effective
+    return role == 'examiner' and effective()['show_examiner_window']
 
 
 def _launch(pw, role='examiner'):
@@ -88,9 +89,10 @@ def run_role(pw, role, origin, mode, gate, emit, folder=None, frame=None):
 
 
 def engine_name():
-    name = os.environ.get('RAQEEB_ENGINE', 'playwright').strip()
-    if name not in ('playwright', 'browser-use'):
-        raise ValueError('RAQEEB_ENGINE must be playwright or browser-use')
+    from settings import ENGINES, ConfigError, effective
+    name = effective()['engine']
+    if name not in ENGINES:
+        raise ConfigError('محرك الفاحص غير معروف: ' + name)
     return name
 
 
@@ -99,7 +101,11 @@ def execute(origin, mode, folder, emit, ledger, frame=None):
     gate = PolicyGate(ledger)
     if engine_name() == 'browser-use':  # ADR-001: the model proposes; gate, reviewer and verdict stay deterministic
         import asyncio
-        from bu_engine import run_examiner
+        try:
+            from bu_engine import run_examiner
+        except ImportError:
+            from settings import ConfigError
+            raise ConfigError('محرك browser-use غير مثبت: pip install -r requirements-bu.txt (Python 3.11+)') from None
         emit('examiner', 'فتح منصة المشاريع الاصطناعية؛ الفاحص نموذج عبر browser-use')
         ex = asyncio.run(run_examiner(origin, mode, folder, emit, gate, frame))
         with sync_playwright() as pw:

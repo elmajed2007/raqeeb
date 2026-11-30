@@ -1,5 +1,6 @@
 """Mutation suite (A4-001, verifier mutants M7-M9): inject real defects into a copy of the fixture; every one must be caught,
 and a correct total in Arabic-Indic digits must still pass."""
+import testenv  # noqa: F401  (isolated settings/keyring; must come first)
 import http.client, json, os, shutil, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 
@@ -25,8 +26,18 @@ MUTANTS = {  # name: (patches, expected overall status)
 }
 
 
+def copy_app(project):
+    """Only what a run needs (code, scenarios, raq/): never .venv, reports or anything else in the project folder,
+    which can be gigabytes (a .venv with PySide6 is ~1 GB, and this runs once per mutant)."""
+    project.mkdir(parents=True)
+    for f in HERE.glob('*.py'):
+        shutil.copy2(f, project / f.name)
+    shutil.copy2(HERE / 'scenarios.json', project / 'scenarios.json')
+    shutil.copytree(HERE / 'raq', project / 'raq')
+
+
 def run_once(project, port):
-    env = dict(os.environ, RAQEEB_REPORTS=str(project / 'reports'))
+    env = dict(os.environ, RAQEEB_REPORTS=str(project / 'reports'), RAQEEB_CONFIG_DIR=str(project / 'config'))
     p = subprocess.Popen([sys.executable, 'run.py', '--port', str(port)], cwd=project, env=env,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -58,7 +69,7 @@ class Mutations(unittest.TestCase):
         for name, (patches, want) in MUTANTS.items():
             with self.subTest(name):
                 project = base / name
-                shutil.copytree(HERE, project, ignore=shutil.ignore_patterns('reports', '__pycache__', 'examples', '.git'))
+                copy_app(project)
                 fx = project / 'raq' / 'fixture.js'
                 src = fx.read_text(encoding='utf-8')
                 for a, b in patches:
@@ -70,6 +81,7 @@ class Mutations(unittest.TestCase):
                 self.assertEqual(view['state'], 'done', view['events'][-2:])
                 summary[name] = (view['result']['status'], [(r['id'], r['status']) for r in view['result']['review'] if r['status'] != 'pass'])
                 self.assertEqual(view['result']['status'], want, summary[name])
+        shutil.rmtree(base, ignore_errors=True)
         print('\n' + json.dumps(summary, ensure_ascii=False))
 
 

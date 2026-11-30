@@ -1,4 +1,5 @@
 """End-to-end through the dashboard (390px, RTL): both modes, signed report, evidence, timestamps, personas."""
+import testenv  # noqa: F401  (isolated settings/keyring; must come first)
 import os, re, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 from urllib.request import urlopen
@@ -7,16 +8,21 @@ from playwright.sync_api import sync_playwright, expect
 REPORTS = Path(tempfile.mkdtemp()) / 'reports'
 os.environ['RAQEEB_REPORTS'] = str(REPORTS)
 from core import CASE_IDS, load_verified, overall  # noqa: E402
+import settings  # noqa: E402
+
+FAKE_KEY = 'sk-acceptance-' + 'Zz9' * 10  # saved in Settings; must never reach a report
 
 EXPECTED = {'normal': ('pass', 'ناجح', set()), 'fault': ('fail', 'لا يطابق التوقعات', {'sum', 'reload'})}
 
 
 class QA(unittest.TestCase):
     def test_dashboard(self):
+        os.environ['RAQEEB_CONFIG_DIR'] = tempfile.mkdtemp()  # a clean Settings folder for this server
+        settings.KeyStore().set('anthropic', FAKE_KEY)
         port = 18765
         base = f'http://127.0.0.1:{port}'
         p = subprocess.Popen([sys.executable, 'run.py', '--port', str(port)], cwd=Path(__file__).parent,
-                             env=dict(os.environ, RAQEEB_REPORTS=str(REPORTS)), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                             env=dict(os.environ, RAQEEB_REPORTS=str(REPORTS), RAQEEB_CONFIG_DIR=os.environ['RAQEEB_CONFIG_DIR']), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             for _ in range(80):
                 try:
@@ -43,6 +49,7 @@ class QA(unittest.TestCase):
                     self.assertFalse(page.evaluate('document.documentElement.scrollWidth > innerWidth'))
                     download = page.locator('#download').get_attribute('href')
                     rid = download.split('/')[3]
+                    self.assertNotIn(FAKE_KEY, (REPORTS / rid / 'report.json').read_text(encoding='utf-8'))
                     report, review = load_verified(REPORTS / rid / 'report.json')
                     self.assertEqual(overall(review)[0], code)
                     self.assertEqual({r['id'] for r in review if r['status'] == 'fail'}, failing)

@@ -1,5 +1,6 @@
 """Raqeeb's own Qt WebEngine window (offscreen): it opens the lab itself, with Raqeeb's name, and no other page.
 Skipped unless PySide6-WebEngine is installed."""
+import testenv  # noqa: F401  (isolated settings/keyring; must come first)
 import json, os, socket, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 from urllib.request import urlopen

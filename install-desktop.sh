@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Adds «رقيب» to the applications menu (Pop!_OS / GNOME / any freedesktop menu).
-#   ./install-desktop.sh                 Playwright examiner (no API key)
-#   ./install-desktop.sh --browser-use   model-driven examiner; asks for the API key without echoing it
+#   ./install-desktop.sh                 add the menu entry (engine, provider, model, keys: the app's Settings screen)
 #   ./install-desktop.sh --uninstall
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,16 +23,9 @@ fi
 mkdir -p "$APPS" "$CONF"; chmod 700 "$CONF"
 umask 077
 if [[ "${1:-}" == "--browser-use" ]]; then
-  "$PY" -c "import browser_use" 2>/dev/null || { echo "browser-use غير مثبت: pip install -r requirements-bu.txt" >&2; exit 1; }
-  read -r -p "النموذج [anthropic:claude-sonnet-5-5]: " MODEL; MODEL="${MODEL:-anthropic:claude-sonnet-5-5}"
-  case "$MODEL" in anthropic:*) KEYVAR=ANTHROPIC_API_KEY ;; openai:*) KEYVAR=OPENAI_API_KEY ;;
-    *) echo "النموذج يجب أن يبدأ بـ anthropic: أو openai:" >&2; exit 1 ;; esac
-  read -r -s -p "$KEYVAR (لن يظهر): " KEY; echo
-  [[ -n "$KEY" ]] || { echo "لم يُدخل مفتاح." >&2; exit 1; }
-  printf 'RAQEEB_ENGINE=browser-use\nRAQEEB_BU_LLM=%s\n%s=%s\nRAQEEB_HEADED=0\n' "$MODEL" "$KEYVAR" "$KEY" > "$CONF/env"
-elif [[ ! -f "$CONF/env" ]]; then
-  printf 'RAQEEB_ENGINE=playwright\nRAQEEB_HEADED=0\n' > "$CONF/env"
+  echo "تنبيه: المزوّد والنموذج والمفتاح أصبحت من شاشة «الإعدادات» داخل رقيب؛ لم يعد السكربت يطلبها." >&2
 fi
+[[ -f "$CONF/env" ]] || printf '# Raqeeb launcher (port/paths only). Engine, provider, model and keys: the Settings screen.\n' > "$CONF/env"
 chmod 600 "$CONF/env"
 
 cat > "$ENTRY" <<EOF
@@ -57,4 +49,4 @@ EOF
 chmod 644 "$ENTRY"
 command -v desktop-file-validate >/dev/null && desktop-file-validate "$ENTRY" || true
 update-desktop-database "$APPS" 2>/dev/null || true
-echo "تمت إضافة «رقيب» إلى قائمة التطبيقات. الإعدادات: $CONF/env (صلاحية 600)."
+echo "تمت إضافة «رقيب» إلى قائمة التطبيقات. افتحه واضبط المزوّد والنموذج والمفتاح من «⚙ الإعدادات»."

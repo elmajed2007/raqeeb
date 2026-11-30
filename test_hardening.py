@@ -1,4 +1,5 @@
 """Fast tests (no browser): HTTP boundaries, terminal states, oracle, gate, verdict, signatures, CLI refusals."""
+import testenv  # noqa: F401  (isolated settings/keyring; must come first)
 import copy, hashlib, json, os, subprocess, sys, tempfile, unittest
 from pathlib import Path
 

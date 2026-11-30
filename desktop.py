@@ -9,8 +9,7 @@ from urllib.request import urlopen
 ROOT = Path(__file__).resolve().parent
 CONFIG = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'raqeeb'
 DATA = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share') / 'raqeeb'
-ALLOWED = {'RAQEEB_ENGINE', 'RAQEEB_BU_LLM', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'RAQEEB_HEADED', 'RAQEEB_PORT',
-           'RAQEEB_CHROMIUM', 'RAQEEB_REPORTS', 'RAQEEB_HMAC_KEY'}
+ALLOWED = {'RAQEEB_PORT', 'RAQEEB_CHROMIUM', 'RAQEEB_REPORTS', 'RAQEEB_HMAC_KEY'}  # engine/provider/keys: Settings
 
 
 def load_env(path):
@@ -99,9 +98,10 @@ def qt_available():
 
 
 def main():
+    import settings
+    settings.migrate_env_file(CONFIG / 'env')  # 0.5 kept keys there; they now live in the keyring
     env = {**os.environ, **load_env(CONFIG / 'env')}
     env.setdefault('RAQEEB_REPORTS', str(DATA / 'reports'))
-    env.setdefault('RAQEEB_HEADED', '0')  # the app shows the examiner live inside its own window
     server, url = start_server(env, int(env.get('RAQEEB_PORT', '8765')))
 
     def on_signal(signum, frame):  # logout / kill: stop the server, then leave

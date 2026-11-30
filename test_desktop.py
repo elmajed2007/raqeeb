@@ -1,4 +1,5 @@
 """Desktop launcher and menu entry (no display needed): a stand-in 'browser' records the URL it was opened on."""
+import testenv  # noqa: F401  (isolated settings/keyring; must come first)
 import os, stat, subprocess, sys, tempfile, textwrap, unittest
 from pathlib import Path
 from urllib.request import urlopen
@@ -16,12 +17,12 @@ class Desktop(unittest.TestCase):
         sys.path.insert(0, str(HERE))
         import desktop
         f = self.home / 'env'
-        f.write_text('RAQEEB_ENGINE=browser-use\nEVIL=1\n# c\nANTHROPIC_API_KEY="x"\n')
+        f.write_text('RAQEEB_PORT=9999\nEVIL=1\n# c\nRAQEEB_REPORTS="/tmp/r"\n')
         f.chmod(0o644)
         with self.assertRaises(SystemExit):
             desktop.load_env(f)
         f.chmod(0o600)
-        self.assertEqual(desktop.load_env(f), {'RAQEEB_ENGINE': 'browser-use', 'ANTHROPIC_API_KEY': 'x'})
+        self.assertEqual(desktop.load_env(f), {'RAQEEB_PORT': '9999', 'RAQEEB_REPORTS': '/tmp/r'})
 
     def test_launcher_opens_own_window_and_stops_its_server(self):
         log = self.home / 'opened.txt'
@@ -56,7 +57,7 @@ class Desktop(unittest.TestCase):
         self.assertIn(f'Exec="{venv_py}" "{HERE / "desktop.py"}"', entry)
         conf = self.home / '.config/raqeeb/env'
         self.assertEqual(stat.S_IMODE(conf.stat().st_mode), 0o600)
-        self.assertIn('RAQEEB_ENGINE=playwright', conf.read_text())
+        self.assertNotIn('API_KEY', conf.read_text())  # keys are Settings (keyring), never this file
 
 
 if __name__ == '__main__':

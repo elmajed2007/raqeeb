@@ -1,5 +1,6 @@
 """browser-use examiner (ADR-001), offline: a scripted Pydantic AI model writes real Python cells that drive the
 fixture through browser-use; no provider is called. Skipped unless browser_use (with before_tool) is installed."""
+import testenv  # noqa: F401  (isolated settings/keyring; must come first)
 import json, os, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 from urllib.request import urlopen
@@ -70,7 +71,7 @@ class BrowserUseExaminer(unittest.TestCase):
     def setUpClass(cls):
         cls.origin = f'http://127.0.0.1:{cls.port}'
         cls.server = subprocess.Popen([sys.executable, 'run.py', '--port', str(cls.port)], cwd=Path(__file__).parent,
-                                      env=dict(os.environ, RAQEEB_REPORTS=str(REPORTS)), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                      env=dict(os.environ, RAQEEB_REPORTS=str(REPORTS), RAQEEB_CONFIG_DIR=tempfile.mkdtemp()), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(80):
             try:
                 urlopen(cls.origin, timeout=.25)
