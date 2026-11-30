@@ -12,7 +12,7 @@ from pathlib import Path
 os.environ.setdefault('ANONYMIZED_TELEMETRY', 'false')  # ADR-001: browser-use telemetry is on by default
 
 from core import FIELDS, SCENARIOS  # noqa: E402
-from engine import CHROMIUM_ARGS  # noqa: E402
+from engine import BROWSER_ENV, CHROMIUM_ARGS, headed  # noqa: E402
 
 MAX_STEPS, CASE_TIMEOUT_S = 8, 180
 LLM_OVERRIDE = None  # tests inject a scripted Pydantic AI model here; never a default paid model
@@ -56,7 +56,7 @@ def _free_port():
         return s.getsockname()[1]
 
 
-async def run_examiner(origin, mode, folder, emit, gate):
+async def run_examiner(origin, mode, folder, emit, gate, frame=None):
     from browser_use import Agent, Browser
     from playwright.async_api import async_playwright
 
@@ -67,8 +67,8 @@ async def run_examiner(origin, mode, folder, emit, gate):
     async with async_playwright() as pw:
         ctx = await pw.chromium.launch_persistent_context(
             tempfile.mkdtemp(prefix='raqeeb-bu-'), executable_path=os.environ.get('RAQEEB_CHROMIUM') or None,
-            headless=True, locale='ar-SA', viewport={'width': 1080, 'height': 670},
-            args=[*CHROMIUM_ARGS, f'--remote-debugging-port={port}'])
+            headless=not headed('examiner'), locale='ar-SA', viewport={'width': 1080, 'height': 670},
+            args=[*CHROMIUM_ARGS, f'--remote-debugging-port={port}'], env={**os.environ, **BROWSER_ENV})
         await ctx.route('**/*', lambda r: r.continue_() if r.request.url in allowed else r.abort())
         page = ctx.pages[0] if ctx.pages else await ctx.new_page()
         await page.goto(entry, wait_until='domcontentloaded')
@@ -81,8 +81,13 @@ async def run_examiner(origin, mode, folder, emit, gate):
                 async def before(name, args, cid=cid):
                     return gate.cell('examiner', cid, args.get('code', ''), origin) if name == 'python' else None
 
+                async def after(name, args, result):  # live view after each model-written cell
+                    if frame:
+                        live = next((p for p in reversed(ctx.pages) if p.url.startswith(origin)), page)
+                        frame('examiner', await live.screenshot(type='jpeg', quality=60))
+
                 agent = Agent(task_for(case, entry), llm, browser=browser, judge=False, highlight_actions=False,
-                              output_model_schema=output_model(case), before_tool=before,
+                              output_model_schema=output_model(case), before_tool=before, after_tool=after,
                               workspace=tempfile.mkdtemp(prefix='raqeeb-ws-'))
                 result = await agent.run(max_steps=MAX_STEPS, timeout=CASE_TIMEOUT_S)
                 got = result.structured_output if result.status == 'completed' else None

@@ -9,18 +9,25 @@ from core import FIELDS, SCENARIOS, PolicyGate
 # A2-003: keep Chromium from calling home while it tests a local fixture.
 CHROMIUM_ARGS = ['--disable-background-networking', '--disable-component-update', '--disable-sync',
                  '--disable-default-apps', '--disable-domain-reliability', '--disable-client-side-phishing-detection',
-                 '--no-first-run', '--no-default-browser-check',
+                 '--no-first-run', '--no-default-browser-check', '--lang=ar', '--disable-translate',
                  '--disable-features=OptimizationHints,MediaRouter,Translate,AutofillServerCommunication,'
                  'CertificateTransparencyComponentUpdater']
 STEP_TIMEOUT_MS = 3500
+BROWSER_ENV = {'LANGUAGE': 'ar'}  # Chrome on Linux takes its UI language from LANGUAGE: Arabic UI, no translate prompt
 
 
-def _launch(pw):
-    return pw.chromium.launch(executable_path=os.environ.get('RAQEEB_CHROMIUM') or None, args=CHROMIUM_ARGS)
+def headed(role):
+    """RAQEEB_HEADED=1 shows the examiner's browser so the run can be watched; the reviewer always stays hidden."""
+    return role == 'examiner' and os.environ.get('RAQEEB_HEADED', '').strip() == '1'
 
 
-def _session(pw, origin, mode):
-    browser = _launch(pw)
+def _launch(pw, role='examiner'):
+    return pw.chromium.launch(executable_path=os.environ.get('RAQEEB_CHROMIUM') or None, args=CHROMIUM_ARGS,
+                              headless=not headed(role), env={**os.environ, **BROWSER_ENV})
+
+
+def _session(pw, origin, mode, role='examiner'):
+    browser = _launch(pw, role)
     ctx = browser.new_context(locale='ar-SA', viewport={'width': 1080, 'height': 670})
     entry = origin + SCENARIOS['entry'] + '?mode=' + mode
     allowed = {entry, origin + '/fixture.js', origin + '/style.css'}
@@ -54,10 +61,10 @@ def _observe(page, fields, timeout_error):
     return seen
 
 
-def run_role(pw, role, origin, mode, gate, emit, folder=None):
+def run_role(pw, role, origin, mode, gate, emit, folder=None, frame=None):
     """Replay every case as `role`. The examiner also captures one screenshot per case into `folder`."""
     from playwright.sync_api import TimeoutError as BrowserTimeout
-    browser, page = _session(pw, origin, mode)
+    browser, page = _session(pw, origin, mode, role)
     out = {}
     try:
         for case in SCENARIOS['cases']:
@@ -65,6 +72,8 @@ def run_role(pw, role, origin, mode, gate, emit, folder=None):
             emit(role, 'بدء: ' + case['label'], case=cid)
             for step in case['steps']:
                 gate.run(role, cid, step, _do(page))
+                if frame:  # live view: the latest picture of this role's browser after each action
+                    frame(role, page.screenshot(type='jpeg', quality=60))
             out[cid] = {'obs': _observe(page, case['fields'], BrowserTimeout)}
             if folder is not None:
                 img = folder / (cid + '.png')
@@ -85,23 +94,23 @@ def engine_name():
     return name
 
 
-def execute(origin, mode, folder, emit, ledger):
+def execute(origin, mode, folder, emit, ledger, frame=None):
     from playwright.sync_api import sync_playwright
     gate = PolicyGate(ledger)
     if engine_name() == 'browser-use':  # ADR-001: the model proposes; gate, reviewer and verdict stay deterministic
         import asyncio
         from bu_engine import run_examiner
         emit('examiner', 'فتح منصة المشاريع الاصطناعية؛ الفاحص نموذج عبر browser-use')
-        ex = asyncio.run(run_examiner(origin, mode, folder, emit, gate))
+        ex = asyncio.run(run_examiner(origin, mode, folder, emit, gate, frame))
         with sync_playwright() as pw:
             emit('reviewer', 'إعادة تنفيذ مستقلة حتمية في متصفح منفصل')
-            rv = run_role(pw, 'reviewer', origin, mode, gate, emit)
+            rv = run_role(pw, 'reviewer', origin, mode, gate, emit, frame=frame)
         return _merge(ex, rv)
     with sync_playwright() as pw:
         emit('examiner', 'فتح منصة المشاريع الاصطناعية في متصفح الفاحص')
-        ex = run_role(pw, 'examiner', origin, mode, gate, emit, folder)
+        ex = run_role(pw, 'examiner', origin, mode, gate, emit, folder, frame)
         emit('reviewer', 'إعادة تنفيذ مستقلة في متصفح منفصل')
-        rv = run_role(pw, 'reviewer', origin, mode, gate, emit)
+        rv = run_role(pw, 'reviewer', origin, mode, gate, emit, frame=frame)
     return _merge(ex, rv)
 
 

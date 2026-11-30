@@ -5,3 +5,6 @@
 .chip b{font-size:.95em}.chip.pass{color:#9ff0c8;border-color:#4fbf8a;background:#123528}.chip.fail{color:#ffb4b4;border-color:#e06666;background:#3a1717}.chip.review{color:#ffe08a;border-color:#d9a640;background:#3a2c0d}
 #cases{list-style:none;padding:0}.case{border:1px solid #33475b;border-radius:12px;padding:10px 12px;margin:.6em 0}.case.fail{border-color:#e06666}.case.review{border-color:#d9a640}
 .case-head{display:flex;flex-wrap:wrap;align-items:center;gap:.6em;margin-bottom:.4em}.case table{width:100%;border-collapse:collapse;font-size:.88rem}.case th,.case td{text-align:start;padding:.25em .4em;border-top:1px solid #2a3b4f;vertical-align:top}.case th{color:#bacbdd;font-weight:normal}.warn{color:#ffe08a;margin:.3em 0 0}
+#live-card img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid #33475b;background:#0b1522;aspect-ratio:1080/670}
+#live-who{font-size:.9rem;font-weight:normal}
+#live-card{border-color:#2f8f88}#live-card h2{margin-top:0}

@@ -27,8 +27,13 @@ def execute(rid, mode):
     try:  # A1-001: every failure, the folder included, ends in a terminal state
         folder = REPORTS / rid
         folder.mkdir(parents=True, exist_ok=False)
+        def frame(actor, jpeg):
+            with LOCK:
+                RUNS[rid]['frame'] = jpeg
+                RUNS[rid]['live'] = {'actor': actor, 'seq': RUNS[rid].get('live', {}).get('seq', 0) + 1}
+
         from engine import execute as run_engine
-        cases = run_engine(ORIGIN, mode, folder, emit, ledger)
+        cases = run_engine(ORIGIN, mode, folder, emit, ledger, frame)
         emit('reviewer', 'مطابقة الملاحظات مع المرجع الحتمي وبصمات الأدلة')
         validate_cases(cases)
         review = judge(cases, folder)
@@ -49,6 +54,7 @@ def execute(rid, mode):
         with LOCK:
             if RUNS[rid]['state'] == 'running':
                 RUNS[rid]['state'] = 'error'
+            RUNS[rid].pop('frame', None)
             finished = [k for k, v in RUNS.items() if v['state'] != 'running']
             for k in finished[:-KEEP_RUNS]:
                 RUNS.pop(k, None)
@@ -75,11 +81,16 @@ def serve(env, start):
 
     if env.get('HTTP_HOST') != ORIGIN.split('//')[1]:  # A2-002: Arabic message, guard kept
         return response(HOST_MSG.format(ORIGIN), '400 Bad Request')
-    if method == 'GET' and path in ('/', '/fixture', '/style.css', '/app.js', '/fixture.js'):
+    if method == 'GET' and path in ('/', '/fixture', '/style.css', '/app.js', '/fixture.js', '/icon.svg'):
         name = {'/': 'index.html', '/fixture': 'fixture.html'}.get(path, path[1:])
         kind = ('application/javascript; charset=utf-8' if name.endswith('.js') else
-                'text/css; charset=utf-8' if name.endswith('.css') else 'text/html; charset=utf-8')
+                'text/css; charset=utf-8' if name.endswith('.css') else
+                'image/svg+xml' if name.endswith('.svg') else 'text/html; charset=utf-8')
         return response((ROOT / 'raq' / name).read_bytes(), kind=kind)
+    if method == 'GET' and path == '/api/info':  # which examiner is active; never the key
+        engine = os.environ.get('RAQEEB_ENGINE', 'playwright')
+        return js({'version': VERSION, 'engine': engine,
+                   'model': os.environ.get('RAQEEB_BU_LLM', '') if engine == 'browser-use' else ''})
     if method == 'POST' and path == '/api/run':
         if env.get('HTTP_ORIGIN') != ORIGIN:
             return js({'error': 'الطلب يجب أن يأتي من لوحة رقيب المحلية'}, '403 Forbidden')
@@ -102,7 +113,12 @@ def serve(env, start):
             with LOCK:
                 view = RUNS.get(rid)
                 if view:
-                    return js(view)
+                    return js({k: v for k, v in view.items() if k != 'frame'})
+        elif parts[3] == 'live':  # latest live frame, kept in memory only
+            with LOCK:
+                jpeg = (RUNS.get(rid) or {}).get('frame')
+            if jpeg:
+                return response(jpeg, kind='image/jpeg')
         elif parts[3] in FILES:
             f = REPORTS / rid / parts[3]
             if f.is_file():

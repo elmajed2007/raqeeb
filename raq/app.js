@@ -10,7 +10,17 @@ function personas(actor){
   const on=actor===name;$('#'+name).classList.toggle('active',on);$('#'+name).setAttribute('aria-busy',String(on));
  }
 }
+let liveSeq=0;
+const WHO={examiner:'الفاحص',reviewer:'المراجع'};
+function live(data,id){
+ if(!data.live||data.live.seq===liveSeq||data.state!=='running')return;
+ const first=$('#live-card').hidden;liveSeq=data.live.seq;$('#live-card').hidden=false;
+ if(first)$('#live-card').scrollIntoView({block:'start',behavior:'smooth'});
+ $('#live-who').textContent='· '+(WHO[data.live.actor]||'');
+ $('#live').src='/api/run/'+id+'/live?'+liveSeq;
+}
 function show(data,id){
+ live(data,id);
  $('#events').replaceChildren(...data.events.map(e=>{const li=el('li');li.append(el('time',clock(e.at)),el('span',' '+e.label));return li;}));
  personas(data.events.at(-1)?.actor);
  if(data.state==='error')throw Error((data.events.at(-1)||{}).label||'لم يكتمل التشغيل.');
@@ -32,7 +42,7 @@ function show(data,id){
 async function readError(response){try{return (await response.json()).error;}catch{return 'تعذّر الاتصال بلوحة رقيب ('+response.status+')';}}
 for(const b of buttons)b.addEventListener('click',async()=>{
  buttons.forEach(x=>x.disabled=true);
- $('#result').hidden=true;$('#events').replaceChildren();$('#status').textContent='يجري الآن…';
+ $('#result').hidden=true;$('#events').replaceChildren();liveSeq=0;$('#live-card').hidden=true;$('#status').textContent='يجري الآن…';
  try{
   const response=await fetch('/api/run?mode='+b.dataset.mode,{method:'POST'});
   if(!response.ok)throw Error(await readError(response));
@@ -46,3 +56,4 @@ for(const b of buttons)b.addEventListener('click',async()=>{
   throw Error('لم يصل التقرير خلال المهلة');
  }catch(e){$('#status').textContent=e.message;personas(null);}finally{buttons.forEach(x=>x.disabled=false);}
 });
+fetch('/api/info').then(r=>r.ok?r.json():null).then(i=>{if(i&&i.engine==='browser-use')$('#engine-note').textContent='الفاحص نموذج '+i.model+' عبر browser-use خلف بوابة السياسات؛ المراجع والحكم حتميان ومحليان.';}).catch(()=>{});
