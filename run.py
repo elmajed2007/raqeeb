@@ -74,6 +74,7 @@ def execute(rid, mode, url=None, cookies=None):
         with LOCK:
             if RUNS[rid]['state'] == 'running':
                 RUNS[rid]['state'] = 'error'
+                RUNS[rid]['ledger'] = list(ledger)  # what the gate allowed and refused stays visible after a stop
             RUNS[rid].pop('frame', None)
             finished = [k for k, v in RUNS.items() if v['state'] != 'running']
             for k in finished[:-KEEP_RUNS]:

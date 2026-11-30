@@ -156,9 +156,15 @@ def run_site_role(pw, role, url, cookies, gate, emit, folder=None, frame=None):
         page.on('request', lambda r: problems.__setitem__('mixed', problems['mixed'] + (
             urlsplit(page.url).scheme == 'https' and r.url.startswith('http://'))))
         # The policy: the top-level page never leaves the target platform. Sub-resources load as the app needs them.
-        ctx.route('**/*', lambda r: r.abort() if (r.request.is_navigation_request() and r.request.frame.parent_frame is None
-                                                    and origin_of(r.request.url) != target and r.request.url != 'about:blank')
-                  else r.continue_())
+        blocked = []  # top-level navigations the policy refused (e.g. a script sending the page elsewhere)
+
+        def policy(r):
+            if (r.request.is_navigation_request() and r.request.frame.parent_frame is None
+                    and origin_of(r.request.url) != target and r.request.url != 'about:blank'):
+                blocked.append(origin_of(r.request.url))
+                return r.abort()
+            return r.continue_()
+        ctx.route('**/*', policy)
         resp = {}
 
         def act(step):
@@ -170,8 +176,8 @@ def run_site_role(pw, role, url, cookies, gate, emit, folder=None, frame=None):
                     pass
         emit(role, ('بصير' if role == 'examiner' else 'برهان') + ' يفتح ' + public_url(url), case='load')
         gate.run(role, 'load', {'action': 'open', 'url': public_url(url)}, act)
-        landed = origin_of(page.url)
-        if landed != target:  # A2-001: a server redirect is not seen by ctx.route; stop instead of auditing another site
+        landed = blocked[-1] if blocked else origin_of(page.url)  # Chromium's error page is not a destination
+        if blocked or landed != target:  # A2-001: a server redirect is not seen by ctx.route; stop instead of auditing another site
             gate.deny(role, 'load', {'action': 'open', 'url': public_url(page.url)}, 'التحويل خارج المنصة المستهدفة')
             raise ConfigError(f'الرابط يحوّل إلى {landed}، خارج المنصة المستهدفة {target}. '
                               f'لم يُصدر حكم. ابدأ التدقيق من رابط على {landed} إن كانت هي المنصة المقصودة.')

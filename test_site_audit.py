@@ -28,6 +28,13 @@ class Site(BaseHTTPRequestHandler):
             self.send_header('Location', f'http://127.0.0.1:{LinkAudit.other.server_port}/good')
             self.end_headers()
             return
+        if path == '/jsaway':  # the page itself navigates to another origin after it loads
+            body = GOOD.replace('</body>', f'<script>setTimeout(()=>location.href="http://127.0.0.1:{LinkAudit.other.server_port}/good",50)</script></body>')
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.end_headers()
+            self.wfile.write(body.encode())
+            return
         if path == '/one404':  # a clean page whose only problem is one missing image (A6-001)
             body = GOOD.replace('<h1>', '<img alt="شعار" src="/nope.png"><h1>')
             self.send_response(200)
@@ -107,6 +114,15 @@ class LinkAudit(unittest.TestCase):
         self.assertIn(f'127.0.0.1:{self.other.server_port}', view['events'][-1]['label'])
         self.assertIn('لم يُصدر حكم', view['events'][-1]['label'])
         self.assertFalse((self.reports / rid / 'report.json').exists())
+        self.assertTrue(any(e['decision'] == 'deny' for e in view['ledger']))
+
+    def test_script_navigation_away_is_blocked_and_named(self):  # A2-001 follow-up: no chrome-error:// as destination
+        rid, view = self.follow({'url': self.target + '/jsaway'})
+        self.assertEqual(view['state'], 'error')
+        last = view['events'][-1]['label']
+        self.assertIn(f'127.0.0.1:{self.other.server_port}', last)
+        self.assertNotIn('chrome-error', last)
+        self.assertTrue(any(e['decision'] == 'deny' for e in view['ledger']))  # the refusal stays visible
 
     def test_one_missing_image_fails_network_only(self):  # A6-001
         _, r = self.audit({'url': self.target + '/one404'})

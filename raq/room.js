@@ -185,7 +185,7 @@ function render() {
   const color = d.error ? 'o' : verdictStage ? (S.view.result.status !== 'pass' ? 'o' : 'g') : '';
   $('stEn').textContent = d.idle ? 'READY' : `${String(d.idx + 1).padStart(2, '0')}  ·  ${d.error ? 'RUN STOPPED' : st.en}`;
   $('stEn').className = 'en ' + color;
-  $('stAr').textContent = d.idle ? 'جاهز للتشغيل' : d.error ? 'توقّف التشغيل' : st.ar;
+  $('stAr').textContent = d.idle ? 'جاهز للتشغيل' : d.error ? 'توقّف التشغيل' : site() && st.k === 'test' ? 'فحص الصفحة' : st.ar;
   $('clk').classList.toggle('live', running);
   $('clkS').textContent = running ? 'LIVE · 2 AGENTS' : d.error ? 'RUN STOPPED' : d.done ? 'RUN COMPLETE' : 'STANDBY · 2 AGENTS';
   const key = JSON.stringify([d.idx, !!d.done, d.error || '', S.frame, S.view && (S.view.events || []).length, S.view && S.view.live && S.view.live.seq, S.scen.length, S.href]);

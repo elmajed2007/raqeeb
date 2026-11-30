@@ -11,11 +11,12 @@ function personas(actor){
 // ---- Control room (BASEER / BURHAN): drawn from the real run; the stage bar is real buttons.
 const tl=$('#timeline');
 Room.STAGES.forEach((s,i)=>{const li=el('li'),b=el('button');b.type='button';b.disabled=true;
- b.append(el('i',String(i+1).padStart(2,'0')),el('span',s.ar));b.addEventListener('click',()=>{Room.choose(i);});li.append(b);tl.append(li);});
+ b.append(el('i',String(i+1).padStart(2,'0')),el('span',s.ar,'stage-name'));b.addEventListener('click',()=>{Room.choose(i);});li.append(b);tl.append(li);});
 function stage(d,hot,site){
  [...tl.children].forEach((li,i)=>{const b=li.firstChild,na=site&&Room.STAGES[i].k==='entry',done=d.done?true:i<d.idx,now=i===d.idx;
   li.className=(done?'done ':'')+(now?'now ':'')+(now&&hot?'hot':'')+(na?' na':'');
   b.title=na?'لا تنطبق: تدقيق الرابط قراءة فقط':'';
+  b.querySelector('.stage-name').textContent=site&&Room.STAGES[i].k==='test'?'فحص الصفحة':Room.STAGES[i].ar;
   b.disabled=!(d.done&&done);if(now)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');});
 }
 Room.init(stage);
