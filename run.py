@@ -1,0 +1,124 @@
+import os, argparse, json, threading, uuid
+from pathlib import Path
+from wsgiref.simple_server import make_server, WSGIServer
+from socketserver import ThreadingMixIn
+from urllib.parse import parse_qs
+
+from core import CASE_IDS, SCENARIOS, judge, now, overall, sign, validate_cases
+
+ROOT = Path(__file__).resolve().parent
+REPORTS = Path(os.environ.get('RAQEEB_REPORTS') or ROOT / 'reports')
+ORIGIN = ''
+RUNS = {}
+LOCK = threading.Lock()
+KEEP_RUNS = 50
+FILES = {'report.json'} | {c + '.png' for c in CASE_IDS}
+VERSION = SCENARIOS['version']
+
+
+def execute(rid, mode):
+    events, ledger, started = [], [], now()
+
+    def emit(actor, label, case=None, evidence=None):
+        with LOCK:
+            events.append({'actor': actor, 'label': label, 'at': now(), 'case': case, 'evidence': evidence})
+            RUNS[rid]['events'] = list(events)
+
+    try:  # A1-001: every failure, the folder included, ends in a terminal state
+        folder = REPORTS / rid
+        folder.mkdir(parents=True, exist_ok=False)
+        from engine import execute as run_engine
+        cases = run_engine(ORIGIN, mode, folder, emit, ledger)
+        emit('reviewer', 'مطابقة الملاحظات مع المرجع الحتمي وبصمات الأدلة')
+        validate_cases(cases)
+        review = judge(cases, folder)
+        code, label = overall(review)
+        emit('done', 'أُصدر التقرير الموقّع')
+        body = {'version': VERSION, 'run': rid, 'mode': mode, 'status': code, 'status_label': label,
+                'environment': 'محاكاة محلية مع بيانات اصطناعية', 'started_at': started, 'finished_at': now(),
+                'examiner': 'Playwright / Chromium (متصفح A)',
+                'reviewer': 'إعادة تنفيذ مستقلة في متصفح B + مرجع حتمي، ليست نموذج ذكاء اصطناعي',
+                'cases': cases, 'review': review, 'events': events, 'ledger': ledger}
+        result = sign(body, REPORTS)
+        (folder / 'report.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
+        with LOCK:
+            RUNS[rid].update(state='done', result=result)
+    except Exception as e:
+        emit('error', 'تعذّر إكمال التشغيل: ' + type(e).__name__)
+    finally:
+        with LOCK:
+            if RUNS[rid]['state'] == 'running':
+                RUNS[rid]['state'] = 'error'
+            finished = [k for k, v in RUNS.items() if v['state'] != 'running']
+            for k in finished[:-KEEP_RUNS]:
+                RUNS.pop(k, None)
+
+
+HOST_MSG = ('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>رقيب</title>'
+            '<p>افتح رقيب من العنوان المحلي المعتمد: <a href="{0}/">{0}/</a></p></html>')
+
+
+def serve(env, start):
+    path, method = env['PATH_INFO'], env['REQUEST_METHOD']
+
+    def response(body, status='200 OK', kind='text/html; charset=utf-8'):
+        if isinstance(body, str):
+            body = body.encode()
+        start(status, [('Content-Type', kind), ('Content-Length', str(len(body))), ('Cache-Control', 'no-store'),
+                       ('X-Content-Type-Options', 'nosniff'), ('X-Frame-Options', 'DENY'),
+                       ('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; "
+                        "img-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")])
+        return [body]
+
+    def js(x, status='200 OK'):
+        return response(json.dumps(x, ensure_ascii=False), status, 'application/json; charset=utf-8')
+
+    if env.get('HTTP_HOST') != ORIGIN.split('//')[1]:  # A2-002: Arabic message, guard kept
+        return response(HOST_MSG.format(ORIGIN), '400 Bad Request')
+    if method == 'GET' and path in ('/', '/fixture', '/style.css', '/app.js', '/fixture.js'):
+        name = {'/': 'index.html', '/fixture': 'fixture.html'}.get(path, path[1:])
+        kind = ('application/javascript; charset=utf-8' if name.endswith('.js') else
+                'text/css; charset=utf-8' if name.endswith('.css') else 'text/html; charset=utf-8')
+        return response((ROOT / 'raq' / name).read_bytes(), kind=kind)
+    if method == 'POST' and path == '/api/run':
+        if env.get('HTTP_ORIGIN') != ORIGIN:
+            return js({'error': 'الطلب يجب أن يأتي من لوحة رقيب المحلية'}, '403 Forbidden')
+        args = parse_qs(env.get('QUERY_STRING', ''), keep_blank_values=True)
+        if set(args) != {'mode'} or len(args['mode']) != 1 or args['mode'][0] not in ('normal', 'fault'):  # A2-001
+            return js({'error': 'سيناريو غير معروف'}, '400 Bad Request')
+        rid = uuid.uuid4().hex
+        with LOCK:
+            if any(r['state'] == 'running' for r in RUNS.values()):
+                return js({'error': 'سيناريو قيد التنفيذ'}, '409 Conflict')
+            RUNS[rid] = {'state': 'running', 'events': []}
+        threading.Thread(target=execute, args=(rid, args['mode'][0]), daemon=True).start()
+        return js({'id': rid}, '202 Accepted')
+    parts = path.strip('/').split('/')
+    if method == 'GET' and len(parts) in (3, 4) and parts[:2] == ['api', 'run']:
+        rid = parts[2]
+        if len(rid) != 32 or any(c not in '0123456789abcdef' for c in rid):
+            return response('غير موجود', '404 Not Found')
+        if len(parts) == 3:
+            with LOCK:
+                view = RUNS.get(rid)
+                if view:
+                    return js(view)
+        elif parts[3] in FILES:
+            f = REPORTS / rid / parts[3]
+            if f.is_file():
+                return response(f.read_bytes(), kind='application/json; charset=utf-8' if f.suffix == '.json' else 'image/png')
+    return response('غير موجود', '404 Not Found')
+
+
+class Threaded(ThreadingMixIn, WSGIServer):
+    daemon_threads = True
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--port', type=int, default=8765)
+    a = ap.parse_args()
+    ORIGIN = f'http://127.0.0.1:{a.port}'
+    with make_server('127.0.0.1', a.port, serve, server_class=Threaded) as server:
+        print('RAQEEB ' + VERSION + ' ' + ORIGIN, flush=True)
+        server.serve_forever()

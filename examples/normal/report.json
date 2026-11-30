@@ -1,0 +1,721 @@
+{
+  "version": "0.3",
+  "run": "680becc14cb04407b220e43ab4ef7e8b",
+  "mode": "normal",
+  "status": "pass",
+  "status_label": "ناجح",
+  "environment": "محاكاة محلية مع بيانات اصطناعية",
+  "started_at": "2026-11-30T04:26:46.986+00:00",
+  "finished_at": "2026-11-30T04:26:51.052+00:00",
+  "examiner": "Playwright / Chromium (متصفح A)",
+  "reviewer": "إعادة تنفيذ مستقلة في متصفح B + مرجع حتمي، ليست نموذج ذكاء اصطناعي",
+  "cases": [
+    {
+      "id": "create",
+      "label": "إضافة مشروع والتحقق من ظهوره",
+      "examiner": {
+        "names": [
+          "مبنى تجريبي"
+        ],
+        "count": "1",
+        "total": "240",
+        "validation": ""
+      },
+      "reviewer": {
+        "names": [
+          "مبنى تجريبي"
+        ],
+        "count": "1",
+        "total": "240",
+        "validation": ""
+      },
+      "evidence": "create.png",
+      "sha256": "387999feb8b4bfbacb5ea31e5e4347a9ae699d124e9d3486ca34801ea1650436"
+    },
+    {
+      "id": "sum",
+      "label": "مطابقة الإجمالي مع المبالغ المدخلة",
+      "examiner": {
+        "names": [
+          "مبنى تجريبي",
+          "مستودع تجريبي"
+        ],
+        "count": "2",
+        "total": "360"
+      },
+      "reviewer": {
+        "names": [
+          "مبنى تجريبي",
+          "مستودع تجريبي"
+        ],
+        "count": "2",
+        "total": "360"
+      },
+      "evidence": "sum.png",
+      "sha256": "fe4748c3adc71f54ea3a2f3312cc8c75c9628a36e4d0906c856f1ef29c4858e8"
+    },
+    {
+      "id": "empty",
+      "label": "رفض الاسم الفارغ دون إضافة صف",
+      "examiner": {
+        "validation": "اسم المشروع مطلوب",
+        "count": "2"
+      },
+      "reviewer": {
+        "validation": "اسم المشروع مطلوب",
+        "count": "2"
+      },
+      "evidence": "empty.png",
+      "sha256": "c7fa17d0607d47e4f2512cc626b61757afe5639cf70617777d77616cf52e2765"
+    },
+    {
+      "id": "invalid_value",
+      "label": "رفض القيمة الصفرية دون إضافة صف",
+      "examiner": {
+        "validation": "قيمة المشروع مطلوبة",
+        "count": "2"
+      },
+      "reviewer": {
+        "validation": "قيمة المشروع مطلوبة",
+        "count": "2"
+      },
+      "evidence": "invalid_value.png",
+      "sha256": "cf016d0abe0e1e0021159ffc4ec6879a802e1bd745df603803879d998a35b5a9"
+    },
+    {
+      "id": "reload",
+      "label": "بقاء المشروعين وإجماليهما بعد إعادة فتح الصفحة",
+      "examiner": {
+        "names": [
+          "مبنى تجريبي",
+          "مستودع تجريبي"
+        ],
+        "count": "2",
+        "total": "360"
+      },
+      "reviewer": {
+        "names": [
+          "مبنى تجريبي",
+          "مستودع تجريبي"
+        ],
+        "count": "2",
+        "total": "360"
+      },
+      "evidence": "reload.png",
+      "sha256": "b9ff3838499799e7ba6974a7472dd09b301de6e4700e1caa252841a93cd2e8ef"
+    }
+  ],
+  "review": [
+    {
+      "id": "create",
+      "status": "pass",
+      "label": "نجح",
+      "evidence_valid": true,
+      "fields": [
+        {
+          "field": "names",
+          "expected": [
+            "مبنى تجريبي"
+          ],
+          "examiner": [
+            "مبنى تجريبي"
+          ],
+          "reviewer": [
+            "مبنى تجريبي"
+          ]
+        },
+        {
+          "field": "count",
+          "expected": "1",
+          "examiner": "1",
+          "reviewer": "1"
+        },
+        {
+          "field": "total",
+          "expected": "240",
+          "examiner": "240",
+          "reviewer": "240"
+        },
+        {
+          "field": "validation",
+          "expected": "",
+          "examiner": "",
+          "reviewer": ""
+        }
+      ],
+      "evidence": "create.png"
+    },
+    {
+      "id": "sum",
+      "status": "pass",
+      "label": "نجح",
+      "evidence_valid": true,
+      "fields": [
+        {
+          "field": "names",
+          "expected": [
+            "مبنى تجريبي",
+            "مستودع تجريبي"
+          ],
+          "examiner": [
+            "مبنى تجريبي",
+            "مستودع تجريبي"
+          ],
+          "reviewer": [
+            "مبنى تجريبي",
+            "مستودع تجريبي"
+          ]
+        },
+        {
+          "field": "count",
+          "expected": "2",
+          "examiner": "2",
+          "reviewer": "2"
+        },
+        {
+          "field": "total",
+          "expected": "360",
+          "examiner": "360",
+          "reviewer": "360"
+        }
+      ],
+      "evidence": "sum.png"
+    },
+    {
+      "id": "empty",
+      "status": "pass",
+      "label": "نجح",
+      "evidence_valid": true,
+      "fields": [
+        {
+          "field": "validation",
+          "expected": "اسم المشروع مطلوب",
+          "examiner": "اسم المشروع مطلوب",
+          "reviewer": "اسم المشروع مطلوب"
+        },
+        {
+          "field": "count",
+          "expected": "2",
+          "examiner": "2",
+          "reviewer": "2"
+        }
+      ],
+      "evidence": "empty.png"
+    },
+    {
+      "id": "invalid_value",
+      "status": "pass",
+      "label": "نجح",
+      "evidence_valid": true,
+      "fields": [
+        {
+          "field": "validation",
+          "expected": "قيمة المشروع مطلوبة",
+          "examiner": "قيمة المشروع مطلوبة",
+          "reviewer": "قيمة المشروع مطلوبة"
+        },
+        {
+          "field": "count",
+          "expected": "2",
+          "examiner": "2",
+          "reviewer": "2"
+        }
+      ],
+      "evidence": "invalid_value.png"
+    },
+    {
+      "id": "reload",
+      "status": "pass",
+      "label": "نجح",
+      "evidence_valid": true,
+      "fields": [
+        {
+          "field": "names",
+          "expected": [
+            "مبنى تجريبي",
+            "مستودع تجريبي"
+          ],
+          "examiner": [
+            "مبنى تجريبي",
+            "مستودع تجريبي"
+          ],
+          "reviewer": [
+            "مبنى تجريبي",
+            "مستودع تجريبي"
+          ]
+        },
+        {
+          "field": "count",
+          "expected": "2",
+          "examiner": "2",
+          "reviewer": "2"
+        },
+        {
+          "field": "total",
+          "expected": "360",
+          "examiner": "360",
+          "reviewer": "360"
+        }
+      ],
+      "evidence": "reload.png"
+    }
+  ],
+  "events": [
+    {
+      "actor": "examiner",
+      "label": "فتح منصة المشاريع الاصطناعية في متصفح الفاحص",
+      "at": "2026-11-30T04:26:47.405+00:00",
+      "case": null,
+      "evidence": null
+    },
+    {
+      "actor": "examiner",
+      "label": "بدء: إضافة مشروع والتحقق من ظهوره",
+      "at": "2026-11-30T04:26:47.812+00:00",
+      "case": "create",
+      "evidence": null
+    },
+    {
+      "actor": "examiner",
+      "label": "سُجّلت الملاحظة: إضافة مشروع والتحقق من ظهوره",
+      "at": "2026-11-30T04:26:48.046+00:00",
+      "case": "create",
+      "evidence": "create.png"
+    },
+    {
+      "actor": "examiner",
+      "label": "بدء: مطابقة الإجمالي مع المبالغ المدخلة",
+      "at": "2026-11-30T04:26:48.196+00:00",
+      "case": "sum",
+      "evidence": null
+    },
+    {
+      "actor": "examiner",
+      "label": "سُجّلت الملاحظة: مطابقة الإجمالي مع المبالغ المدخلة",
+      "at": "2026-11-30T04:26:48.311+00:00",
+      "case": "sum",
+      "evidence": "sum.png"
+    },
+    {
+      "actor": "examiner",
+      "label": "بدء: رفض الاسم الفارغ دون إضافة صف",
+      "at": "2026-11-30T04:26:48.461+00:00",
+      "case": "empty",
+      "evidence": null
+    },
+    {
+      "actor": "examiner",
+      "label": "سُجّلت الملاحظة: رفض الاسم الفارغ دون إضافة صف",
+      "at": "2026-11-30T04:26:48.526+00:00",
+      "case": "empty",
+      "evidence": "empty.png"
+    },
+    {
+      "actor": "examiner",
+      "label": "بدء: رفض القيمة الصفرية دون إضافة صف",
+      "at": "2026-11-30T04:26:48.676+00:00",
+      "case": "invalid_value",
+      "evidence": null
+    },
+    {
+      "actor": "examiner",
+      "label": "سُجّلت الملاحظة: رفض القيمة الصفرية دون إضافة صف",
+      "at": "2026-11-30T04:26:48.794+00:00",
+      "case": "invalid_value",
+      "evidence": "invalid_value.png"
+    },
+    {
+      "actor": "examiner",
+      "label": "بدء: بقاء المشروعين وإجماليهما بعد إعادة فتح الصفحة",
+      "at": "2026-11-30T04:26:48.945+00:00",
+      "case": "reload",
+      "evidence": null
+    },
+    {
+      "actor": "examiner",
+      "label": "سُجّلت الملاحظة: بقاء المشروعين وإجماليهما بعد إعادة فتح الصفحة",
+      "at": "2026-11-30T04:26:49.116+00:00",
+      "case": "reload",
+      "evidence": "reload.png"
+    },
+    {
+      "actor": "reviewer",
+      "label": "إعادة تنفيذ مستقلة في متصفح منفصل",
+      "at": "2026-11-30T04:26:49.365+00:00",
+      "case": null,
+      "evidence": null
+    },
+    {
+      "actor": "reviewer",
+      "label": "بدء: إضافة مشروع والتحقق من ظهوره",
+      "at": "2026-11-30T04:26:49.747+00:00",
+      "case": "create",
+      "evidence": null
+    },
+    {
+      "actor": "reviewer",
+      "label": "سُجّلت الملاحظة: إضافة مشروع والتحقق من ظهوره",
+      "at": "2026-11-30T04:26:49.921+00:00",
+      "case": "create",
+      "evidence": null
+    },
+    {
+      "actor": "reviewer",
+      "label": "بدء: مطابقة الإجمالي مع المبالغ المدخلة",
+      "at": "2026-11-30T04:26:50.071+00:00",
+      "case": "sum",
+      "evidence": null
+    },
+    {
+      "actor": "reviewer",
+      "label": "سُجّلت الملاحظة: مطابقة الإجمالي مع المبالغ المدخلة",
+      "at": "2026-11-30T04:26:50.138+00:00",
+      "case": "sum",
+      "evidence": null
+    },
+    {
+      "actor": "reviewer",
+      "label": "بدء: رفض الاسم الفارغ دون إضافة صف",
+      "at": "2026-11-30T04:26:50.288+00:00",
+      "case": "empty",
+      "evidence": null
+    },
+    {
+      "actor": "reviewer",
+      "label": "سُجّلت الملاحظة: رفض الاسم الفارغ دون إضافة صف",
+      "at": "2026-11-30T04:26:50.315+00:00",
+      "case": "empty",
+      "evidence": null
+    },
+    {
+      "actor": "reviewer",
+      "label": "بدء: رفض القيمة الصفرية دون إضافة صف",
+      "at": "2026-11-30T04:26:50.466+00:00",
+      "case": "invalid_value",
+      "evidence": null
+    },
+    {
+      "actor": "reviewer",
+      "label": "سُجّلت الملاحظة: رفض القيمة الصفرية دون إضافة صف",
+      "at": "2026-11-30T04:26:50.532+00:00",
+      "case": "invalid_value",
+      "evidence": null
+    },
+    {
+      "actor": "reviewer",
+      "label": "بدء: بقاء المشروعين وإجماليهما بعد إعادة فتح الصفحة",
+      "at": "2026-11-30T04:26:50.682+00:00",
+      "case": "reload",
+      "evidence": null
+    },
+    {
+      "actor": "reviewer",
+      "label": "سُجّلت الملاحظة: بقاء المشروعين وإجماليهما بعد إعادة فتح الصفحة",
+      "at": "2026-11-30T04:26:50.792+00:00",
+      "case": "reload",
+      "evidence": null
+    },
+    {
+      "actor": "reviewer",
+      "label": "مطابقة الملاحظات مع المرجع الحتمي وبصمات الأدلة",
+      "at": "2026-11-30T04:26:51.051+00:00",
+      "case": null,
+      "evidence": null
+    },
+    {
+      "actor": "done",
+      "label": "أُصدر التقرير الموقّع",
+      "at": "2026-11-30T04:26:51.052+00:00",
+      "case": null,
+      "evidence": null
+    }
+  ],
+  "ledger": [
+    {
+      "act": "ACT-E0001",
+      "actor": "examiner",
+      "case": "create",
+      "step": {
+        "action": "fill",
+        "label": "اسم المشروع",
+        "value": "مبنى تجريبي"
+      },
+      "at": "2026-11-30T04:26:47.812+00:00",
+      "decision": "allow",
+      "ms": 80
+    },
+    {
+      "act": "ACT-E0002",
+      "actor": "examiner",
+      "case": "create",
+      "step": {
+        "action": "fill",
+        "label": "قيمة المشروع",
+        "value": "240"
+      },
+      "at": "2026-11-30T04:26:47.893+00:00",
+      "decision": "allow",
+      "ms": 13
+    },
+    {
+      "act": "ACT-E0003",
+      "actor": "examiner",
+      "case": "create",
+      "step": {
+        "action": "click",
+        "role": "button",
+        "name": "إضافة مشروع"
+      },
+      "at": "2026-11-30T04:26:47.905+00:00",
+      "decision": "allow",
+      "ms": 44
+    },
+    {
+      "act": "ACT-E0004",
+      "actor": "examiner",
+      "case": "sum",
+      "step": {
+        "action": "fill",
+        "label": "اسم المشروع",
+        "value": "مستودع تجريبي"
+      },
+      "at": "2026-11-30T04:26:48.196+00:00",
+      "decision": "allow",
+      "ms": 9
+    },
+    {
+      "act": "ACT-E0005",
+      "actor": "examiner",
+      "case": "sum",
+      "step": {
+        "action": "fill",
+        "label": "قيمة المشروع",
+        "value": "120"
+      },
+      "at": "2026-11-30T04:26:48.205+00:00",
+      "decision": "allow",
+      "ms": 8
+    },
+    {
+      "act": "ACT-E0006",
+      "actor": "examiner",
+      "case": "sum",
+      "step": {
+        "action": "click",
+        "role": "button",
+        "name": "إضافة مشروع"
+      },
+      "at": "2026-11-30T04:26:48.213+00:00",
+      "decision": "allow",
+      "ms": 31
+    },
+    {
+      "act": "ACT-E0007",
+      "actor": "examiner",
+      "case": "empty",
+      "step": {
+        "action": "click",
+        "role": "button",
+        "name": "إضافة مشروع"
+      },
+      "at": "2026-11-30T04:26:48.461+00:00",
+      "decision": "allow",
+      "ms": 15
+    },
+    {
+      "act": "ACT-E0008",
+      "actor": "examiner",
+      "case": "invalid_value",
+      "step": {
+        "action": "fill",
+        "label": "اسم المشروع",
+        "value": "قيمة صفرية"
+      },
+      "at": "2026-11-30T04:26:48.676+00:00",
+      "decision": "allow",
+      "ms": 14
+    },
+    {
+      "act": "ACT-E0009",
+      "actor": "examiner",
+      "case": "invalid_value",
+      "step": {
+        "action": "fill",
+        "label": "قيمة المشروع",
+        "value": "0"
+      },
+      "at": "2026-11-30T04:26:48.690+00:00",
+      "decision": "allow",
+      "ms": 8
+    },
+    {
+      "act": "ACT-E0010",
+      "actor": "examiner",
+      "case": "invalid_value",
+      "step": {
+        "action": "click",
+        "role": "button",
+        "name": "إضافة مشروع"
+      },
+      "at": "2026-11-30T04:26:48.698+00:00",
+      "decision": "allow",
+      "ms": 46
+    },
+    {
+      "act": "ACT-E0011",
+      "actor": "examiner",
+      "case": "reload",
+      "step": {
+        "action": "reload"
+      },
+      "at": "2026-11-30T04:26:48.945+00:00",
+      "decision": "allow",
+      "ms": 52
+    },
+    {
+      "act": "ACT-R0012",
+      "actor": "reviewer",
+      "case": "create",
+      "step": {
+        "action": "fill",
+        "label": "اسم المشروع",
+        "value": "مبنى تجريبي"
+      },
+      "at": "2026-11-30T04:26:49.747+00:00",
+      "decision": "allow",
+      "ms": 70
+    },
+    {
+      "act": "ACT-R0013",
+      "actor": "reviewer",
+      "case": "create",
+      "step": {
+        "action": "fill",
+        "label": "قيمة المشروع",
+        "value": "240"
+      },
+      "at": "2026-11-30T04:26:49.818+00:00",
+      "decision": "allow",
+      "ms": 13
+    },
+    {
+      "act": "ACT-R0014",
+      "actor": "reviewer",
+      "case": "create",
+      "step": {
+        "action": "click",
+        "role": "button",
+        "name": "إضافة مشروع"
+      },
+      "at": "2026-11-30T04:26:49.831+00:00",
+      "decision": "allow",
+      "ms": 52
+    },
+    {
+      "act": "ACT-R0015",
+      "actor": "reviewer",
+      "case": "sum",
+      "step": {
+        "action": "fill",
+        "label": "اسم المشروع",
+        "value": "مستودع تجريبي"
+      },
+      "at": "2026-11-30T04:26:50.071+00:00",
+      "decision": "allow",
+      "ms": 12
+    },
+    {
+      "act": "ACT-R0016",
+      "actor": "reviewer",
+      "case": "sum",
+      "step": {
+        "action": "fill",
+        "label": "قيمة المشروع",
+        "value": "120"
+      },
+      "at": "2026-11-30T04:26:50.083+00:00",
+      "decision": "allow",
+      "ms": 9
+    },
+    {
+      "act": "ACT-R0017",
+      "actor": "reviewer",
+      "case": "sum",
+      "step": {
+        "action": "click",
+        "role": "button",
+        "name": "إضافة مشروع"
+      },
+      "at": "2026-11-30T04:26:50.092+00:00",
+      "decision": "allow",
+      "ms": 36
+    },
+    {
+      "act": "ACT-R0018",
+      "actor": "reviewer",
+      "case": "empty",
+      "step": {
+        "action": "click",
+        "role": "button",
+        "name": "إضافة مشروع"
+      },
+      "at": "2026-11-30T04:26:50.288+00:00",
+      "decision": "allow",
+      "ms": 23
+    },
+    {
+      "act": "ACT-R0019",
+      "actor": "reviewer",
+      "case": "invalid_value",
+      "step": {
+        "action": "fill",
+        "label": "اسم المشروع",
+        "value": "قيمة صفرية"
+      },
+      "at": "2026-11-30T04:26:50.466+00:00",
+      "decision": "allow",
+      "ms": 10
+    },
+    {
+      "act": "ACT-R0020",
+      "actor": "reviewer",
+      "case": "invalid_value",
+      "step": {
+        "action": "fill",
+        "label": "قيمة المشروع",
+        "value": "0"
+      },
+      "at": "2026-11-30T04:26:50.476+00:00",
+      "decision": "allow",
+      "ms": 8
+    },
+    {
+      "act": "ACT-R0021",
+      "actor": "reviewer",
+      "case": "invalid_value",
+      "step": {
+        "action": "click",
+        "role": "button",
+        "name": "إضافة مشروع"
+      },
+      "at": "2026-11-30T04:26:50.484+00:00",
+      "decision": "allow",
+      "ms": 43
+    },
+    {
+      "act": "ACT-R0022",
+      "actor": "reviewer",
+      "case": "reload",
+      "step": {
+        "action": "reload"
+      },
+      "at": "2026-11-30T04:26:50.682+00:00",
+      "decision": "allow",
+      "ms": 47
+    }
+  ],
+  "integrity": {
+    "alg": "HMAC-SHA256",
+    "mac": "4c00e67e4772ee421c515c2f25e11b0f4613e54eb116302fe373ff9cce94df26"
+  }
+}

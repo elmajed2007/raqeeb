@@ -1,0 +1,31 @@
+test_allows_scenario_steps (test_hardening.Gate.test_allows_scenario_steps) ... ok
+test_denies_and_logs (test_hardening.Gate.test_denies_and_logs) ... ok
+test_conflict_while_running (test_hardening.HTTPBoundaries.test_conflict_while_running) ... ok
+test_host_guard_is_arabic_and_links_home (test_hardening.HTTPBoundaries.test_host_guard_is_arabic_and_links_home) ... ok
+test_mode_must_be_single_and_known (test_hardening.HTTPBoundaries.test_mode_must_be_single_and_known) ... ok
+test_origin_required (test_hardening.HTTPBoundaries.test_origin_required) ... ok
+test_paths_cannot_escape (test_hardening.HTTPBoundaries.test_paths_cannot_escape) ... ok
+test_verifying_never_creates_a_key (test_hardening.KeyHandling.test_verifying_never_creates_a_key) ... ok
+test_digits (test_hardening.OracleAndNormalization.test_digits) ... ok
+test_oracle_from_rules (test_hardening.OracleAndNormalization.test_oracle_from_rules) ... ok
+test_fences (test_hardening.ParseAnswer.test_fences) ... ok
+test_cli_refuses_tampered_report_with_exit_4 (test_hardening.Signatures.test_cli_refuses_tampered_report_with_exit_4) ... ok
+test_edited_observation_is_refused (test_hardening.Signatures.test_edited_observation_is_refused) ... ok
+test_swapped_image_with_new_hash_is_refused (test_hardening.Signatures.test_swapped_image_with_new_hash_is_refused) ... ok
+test_untouched_verifies (test_hardening.Signatures.test_untouched_verifies) ... ok
+test_folder_failure_ends_in_error_not_running (test_hardening.TerminalStates.test_folder_failure_ends_in_error_not_running) ... ok
+test_arabic_digits_pass (test_hardening.Verdict.test_arabic_digits_pass) ... ok
+test_pass_fail_review_and_precedence (test_hardening.Verdict.test_pass_fail_review_and_precedence) ... ok
+test_schema_refusals (test_hardening.Verdict.test_schema_refusals) ... ok
+test_duplicate_or_missing_case_refused (test_model_review.ProviderContract.test_duplicate_or_missing_case_refused) ... ok
+test_independent_conflict_is_visible (test_model_review.ProviderContract.test_independent_conflict_is_visible) ... ok
+test_provider_error_does_not_modify_evidence (test_model_review.ProviderContract.test_provider_error_does_not_modify_evidence) ... ok
+test_dashboard (test_acceptance.QA.test_dashboard) ... ok
+test_every_mutant (test_mutations.Mutations.test_every_mutant) ... 
+{"M0_baseline": ["pass", []], "M1_second_name_blank": ["fail", [["sum", "fail"], ["reload", "fail"]]], "M2_accepts_zero_value": ["fail", [["invalid_value", "fail"], ["reload", "fail"]]], "M3_empty_name_still_adds": ["fail", [["empty", "fail"], ["invalid_value", "fail"], ["reload", "fail"]]], "M4_no_persistence": ["fail", [["reload", "fail"]]], "M5_arabic_digits_total": ["pass", []], "M7_total_spaced_digits": ["fail", [["create", "fail"], ["sum", "fail"], ["reload", "fail"]]], "M8_total_bad_grouping": ["fail", [["create", "fail"], ["sum", "fail"], ["reload", "fail"]]], "M9_total_bidi_wrapped": ["pass", []], "M6_count_wrong_live": ["fail", [["create", "fail"]]]}
+ok
+
+----------------------------------------------------------------------
+Ran 24 tests in 52.553s
+
+OK

@@ -1,0 +1,7 @@
+# Runtime output and the local signing key never go to the repository
+reports/
+.hmac_key
+!examples/.hmac_key
+__pycache__/
+*.pyc
+.venv/

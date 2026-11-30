@@ -1,0 +1,65 @@
+"""End-to-end through the dashboard (390px, RTL): both modes, signed report, evidence, timestamps, personas."""
+import os, re, subprocess, sys, tempfile, time, unittest
+from pathlib import Path
+from urllib.request import urlopen
+from playwright.sync_api import sync_playwright, expect
+
+REPORTS = Path(tempfile.mkdtemp()) / 'reports'
+os.environ['RAQEEB_REPORTS'] = str(REPORTS)
+from core import CASE_IDS, load_verified, overall  # noqa: E402
+
+EXPECTED = {'normal': ('pass', 'ناجح', set()), 'fault': ('fail', 'لا يطابق التوقعات', {'sum', 'reload'})}
+
+
+class QA(unittest.TestCase):
+    def test_dashboard(self):
+        port = 18765
+        base = f'http://127.0.0.1:{port}'
+        p = subprocess.Popen([sys.executable, 'run.py', '--port', str(port)], cwd=Path(__file__).parent,
+                             env=dict(os.environ), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(80):
+                try:
+                    with urlopen(base, timeout=.25):
+                        break
+                except OSError:
+                    time.sleep(.1)
+            else:
+                self.fail('server did not start')
+            with sync_playwright() as w:
+                b = w.chromium.launch(executable_path=os.environ.get('RAQEEB_CHROMIUM') or None)
+                page = b.new_page(viewport={'width': 390, 'height': 844})
+                page.goto(base)
+                self.assertEqual(page.evaluate('[document.dir, document.documentElement.lang]'), ['rtl', 'ar'])
+                for mode, (code, label, failing) in EXPECTED.items():
+                    page.locator(f'[data-mode={mode}]').click()
+                    expect(page.locator('#examiner')).to_have_attribute('aria-busy', 'true', timeout=8000)
+                    expect(page.locator('#status')).to_have_text('اكتمل التشغيل', timeout=30000)
+                    expect(page.locator('#verdict .chip')).to_have_class(re.compile(r'\b' + code + r'\b'))
+                    expect(page.locator('#verdict')).to_contain_text(label)
+                    self.assertEqual(page.locator('#cases > li').count(), len(CASE_IDS))
+                    self.assertEqual(page.locator('#cases > li.fail').count(), len(failing))
+                    self.assertTrue(re.match(r'^\d{1,2}:\d\d:\d\d', page.locator('#events li time').first.inner_text()))
+                    self.assertFalse(page.evaluate('document.documentElement.scrollWidth > innerWidth'))
+                    download = page.locator('#download').get_attribute('href')
+                    rid = download.split('/')[3]
+                    report, review = load_verified(REPORTS / rid / 'report.json')
+                    self.assertEqual(overall(review)[0], code)
+                    self.assertEqual({r['id'] for r in review if r['status'] == 'fail'}, failing)
+                    self.assertTrue(report['started_at'] < report['finished_at'])
+                    self.assertTrue(all(e['decision'] == 'allow' for e in report['ledger']))
+                    self.assertEqual({e['actor'] for e in report['ledger']}, {'examiner', 'reviewer'})
+                    for cid in CASE_IDS:
+                        img = page.request.get(f'{base}/api/run/{rid}/{cid}.png')
+                        self.assertEqual(img.status, 200)
+                        self.assertTrue(img.body().startswith(b'\x89PNG'))
+                    self.assertEqual(page.request.get(f'{base}/api/run/{rid}/.hmac_key').status, 404)
+                    page.screenshot(path=REPORTS / rid / 'dashboard.png', full_page=True)
+                b.close()
+        finally:
+            p.terminate()
+            p.wait(timeout=10)
+
+
+if __name__ == '__main__':
+    unittest.main()

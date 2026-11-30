@@ -1,0 +1,33 @@
+{
+  "version": "0.3",
+  "entry": "/fixture",
+  "observe": {
+    "names": {"selector": "#list li", "kind": "texts"},
+    "count": {"selector": "#count", "kind": "number"},
+    "total": {"selector": "#total", "kind": "number"},
+    "validation": {"selector": "#error", "kind": "text"}
+  },
+  "cases": [
+    {"id": "create", "label": "إضافة مشروع والتحقق من ظهوره",
+     "steps": [{"action": "fill", "label": "اسم المشروع", "value": "مبنى تجريبي"},
+               {"action": "fill", "label": "قيمة المشروع", "value": "240"},
+               {"action": "click", "role": "button", "name": "إضافة مشروع"}],
+     "fields": ["names", "count", "total", "validation"]},
+    {"id": "sum", "label": "مطابقة الإجمالي مع المبالغ المدخلة",
+     "steps": [{"action": "fill", "label": "اسم المشروع", "value": "مستودع تجريبي"},
+               {"action": "fill", "label": "قيمة المشروع", "value": "120"},
+               {"action": "click", "role": "button", "name": "إضافة مشروع"}],
+     "fields": ["names", "count", "total"]},
+    {"id": "empty", "label": "رفض الاسم الفارغ دون إضافة صف",
+     "steps": [{"action": "click", "role": "button", "name": "إضافة مشروع"}],
+     "fields": ["validation", "count"]},
+    {"id": "invalid_value", "label": "رفض القيمة الصفرية دون إضافة صف",
+     "steps": [{"action": "fill", "label": "اسم المشروع", "value": "قيمة صفرية"},
+               {"action": "fill", "label": "قيمة المشروع", "value": "0"},
+               {"action": "click", "role": "button", "name": "إضافة مشروع"}],
+     "fields": ["validation", "count"]},
+    {"id": "reload", "label": "بقاء المشروعين وإجماليهما بعد إعادة فتح الصفحة",
+     "steps": [{"action": "reload"}],
+     "fields": ["names", "count", "total"]}
+  ]
+}
