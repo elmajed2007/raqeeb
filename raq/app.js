@@ -6,23 +6,27 @@ function fmt(v){return v==null?'غير متاح':Array.isArray(v)?(v.length?v.jo
 function clock(iso){const d=new Date(iso);return isNaN(d)?'':d.toLocaleTimeString('ar-SA-u-nu-latn',{hour12:false});}
 function chip(code,label){const c=el('span',null,'chip '+code);c.append(el('b',ICON[code],null),el('span',label));return c;}
 function personas(actor){
- for(const name of ['examiner','reviewer']){
-  const on=actor===name;$('#'+name).classList.toggle('active',on);$('#'+name).setAttribute('aria-busy',String(on));
- }
+ for(const name of ['examiner','reviewer']){$('#'+name).setAttribute('aria-busy',String(actor===name));}
 }
+// ---- Control room: the canvas draws the real run; the timeline is real buttons (keyboard + screen readers).
+const tl=$('#timeline');
+Room.STAGES.forEach((s,i)=>{const li=el('li'),b=el('button');b.type='button';b.disabled=true;
+ b.append(el('b',String(i+1).padStart(2,'0')),el('span',s.ar));b.addEventListener('click',()=>{Room.choose(i);});li.append(b);tl.append(li);});
+function stage(d,hot){
+ [...tl.children].forEach((li,i)=>{const b=li.firstChild,done=d.done?true:i<d.idx,now=i===d.idx;
+  li.className=(done?'done ':'')+(now?'now ':'')+(now&&hot&&(i===5||i===7)?'hot':'');
+  b.disabled=!(d.done&&done);if(now)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');});
+}
+Room.init($('#room'),stage);
 let liveSeq=0;
-const WHO={examiner:'الفاحص',reviewer:'المراجع'};
 function live(data,id){
  if(!data.live||data.live.seq===liveSeq||data.state!=='running')return;
- const first=$('#live-card').hidden;liveSeq=data.live.seq;$('#live-card').hidden=false;
- if(first)$('#live-card').scrollIntoView({block:'start',behavior:'smooth'});
- $('#live-who').textContent='· '+(WHO[data.live.actor]||'');
- $('#live').src='/api/run/'+id+'/live?'+liveSeq;
+ liveSeq=data.live.seq;const img=new Image();img.onload=()=>Room.frame(img);img.src='/api/run/'+id+'/live?'+liveSeq;
 }
 function show(data,id){
- live(data,id);
+ Room.update(data,id);live(data,id);
  $('#events').replaceChildren(...data.events.map(e=>{const li=el('li');li.append(el('time',clock(e.at)),el('span',' '+e.label));return li;}));
- personas(data.events.at(-1)?.actor);
+ personas(data.state==='running'?(data.live&&data.live.actor)||data.events.at(-1)?.actor:null);
  if(data.state==='error')throw Error((data.events.at(-1)||{}).label||'لم يكتمل التشغيل.');
  if(data.state!=='done')return;
  const r=data.result;
@@ -42,7 +46,7 @@ function show(data,id){
 async function readError(response){try{return (await response.json()).error;}catch{return 'تعذّر الاتصال بلوحة رقيب ('+response.status+')';}}
 for(const b of buttons)b.addEventListener('click',async()=>{
  buttons.forEach(x=>x.disabled=true);
- $('#result').hidden=true;$('#events').replaceChildren();liveSeq=0;$('#live-card').hidden=true;$('#status').textContent='يجري الآن…';
+ $('#result').hidden=true;$('#events').replaceChildren();liveSeq=0;Room.reset();$('#status').textContent='يجري الآن…';
  try{
   const response=await fetch('/api/run?mode='+b.dataset.mode,{method:'POST'});
   if(!response.ok)throw Error(await readError(response));

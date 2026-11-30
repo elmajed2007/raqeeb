@@ -74,7 +74,7 @@ def run_role(pw, role, origin, mode, gate, emit, folder=None, frame=None):
             for step in case['steps']:
                 gate.run(role, cid, step, _do(page))
                 if frame:  # live view: the latest picture of this role's browser after each action
-                    frame(role, page.screenshot(type='jpeg', quality=60))
+                    frame(role, page.screenshot(type='jpeg', quality=60), step['action'], cid)
             out[cid] = {'obs': _observe(page, case['fields'], BrowserTimeout)}
             if folder is not None:
                 img = folder / (cid + '.png')

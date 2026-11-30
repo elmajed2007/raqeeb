@@ -100,10 +100,10 @@ async def run_examiner(origin, mode, folder, emit, gate, frame=None):
                 async def before(name, args, cid=cid):
                     return gate.cell('examiner', cid, args.get('code', ''), origin) if name == 'python' else None
 
-                async def after(name, args, result):  # live view after each model-written cell
+                async def after(name, args, result, cid=cid):  # live view after each model-written cell
                     if frame:
                         live = next((p for p in reversed(ctx.pages) if p.url.startswith(origin)), page)
-                        frame('examiner', await live.screenshot(type='jpeg', quality=60))
+                        frame('examiner', await live.screenshot(type='jpeg', quality=60), 'python', cid)
 
                 workspace = tempfile.mkdtemp(prefix='raqeeb-ws-')
                 scratch.append(workspace)

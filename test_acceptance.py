@@ -37,6 +37,12 @@ class QA(unittest.TestCase):
                 page = b.new_page(viewport={'width': 390, 'height': 844})
                 page.goto(base)
                 self.assertEqual(page.evaluate('[document.dir, document.documentElement.lang]'), ['rtl', 'ar'])
+                self.assertEqual(page.locator('#timeline button').count(), 8)  # control room stages, real buttons
+                sc = page.request.get(base + '/api/scenarios').json()
+                self.assertEqual(tuple(c['id'] for c in sc['cases']), CASE_IDS)
+                font = page.request.get(base + '/fonts/inter-400.woff2')
+                self.assertEqual((font.status, font.headers['content-type']), (200, 'font/woff2'))
+                self.assertEqual(page.request.get(base + '/fonts/..%2Frun.py').status, 404)
                 for mode, (code, label, failing) in EXPECTED.items():
                     page.locator(f'[data-mode={mode}]').click()
                     expect(page.locator('#examiner')).to_have_attribute('aria-busy', 'true', timeout=8000)
@@ -45,7 +51,7 @@ class QA(unittest.TestCase):
                     expect(page.locator('#verdict')).to_contain_text(label)
                     self.assertEqual(page.locator('#cases > li').count(), len(CASE_IDS))
                     self.assertEqual(page.locator('#cases > li.fail').count(), len(failing))
-                    self.assertTrue(re.match(r'^\d{1,2}:\d\d:\d\d', page.locator('#events li time').first.inner_text()))
+                    self.assertTrue(re.match(r'^\d{1,2}:\d\d:\d\d', page.locator('#events li time').first.text_content()))
                     self.assertFalse(page.evaluate('document.documentElement.scrollWidth > innerWidth'))
                     download = page.locator('#download').get_attribute('href')
                     rid = download.split('/')[3]

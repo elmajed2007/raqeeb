@@ -13,6 +13,7 @@ RUNS = {}
 LOCK = threading.Lock()
 KEEP_RUNS = 50
 FILES = {'report.json'} | {c + '.png' for c in CASE_IDS}
+FONTS = {p.name for p in (ROOT / 'raq' / 'fonts').glob('*.woff2')}
 VERSION = SCENARIOS['version']
 
 
@@ -27,10 +28,11 @@ def execute(rid, mode):
     try:  # A1-001: every failure, the folder included, ends in a terminal state
         folder = REPORTS / rid
         folder.mkdir(parents=True, exist_ok=False)
-        def frame(actor, jpeg):
+        def frame(actor, jpeg, action=None, case=None):
             with LOCK:
                 RUNS[rid]['frame'] = jpeg
-                RUNS[rid]['live'] = {'actor': actor, 'seq': RUNS[rid].get('live', {}).get('seq', 0) + 1}
+                RUNS[rid]['live'] = {'actor': actor, 'seq': RUNS[rid].get('live', {}).get('seq', 0) + 1,
+                                     'action': action, 'case': case}
 
         from engine import execute as run_engine
         cases = run_engine(ORIGIN, mode, folder, emit, ledger, frame)
@@ -91,7 +93,12 @@ def serve(env, start):
 
     if env.get('HTTP_HOST') != ORIGIN.split('//')[1]:  # A2-002: Arabic message, guard kept
         return response(HOST_MSG.format(ORIGIN), '400 Bad Request')
-    if method == 'GET' and path in ('/', '/fixture', '/style.css', '/app.js', '/fixture.js', '/icon.svg'):
+    if method == 'GET' and path.startswith('/fonts/') and path[7:] in FONTS:
+        return response((ROOT / 'raq' / 'fonts' / path[7:]).read_bytes(), kind='font/woff2')
+    if method == 'GET' and path == '/api/scenarios':  # labels and observed fields for the control room
+        return js({'version': VERSION, 'cases': [{'id': c['id'], 'label': c['label'], 'fields': c['fields']}
+                                                 for c in SCENARIOS['cases']]})
+    if method == 'GET' and path in ('/', '/fixture', '/style.css', '/app.js', '/room.js', '/fixture.js', '/icon.svg'):
         name = {'/': 'index.html', '/fixture': 'fixture.html'}.get(path, path[1:])
         kind = ('application/javascript; charset=utf-8' if name.endswith('.js') else
                 'text/css; charset=utf-8' if name.endswith('.css') else
