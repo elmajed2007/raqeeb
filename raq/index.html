@@ -1,26 +1,39 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"><script defer src="/robots.js"></script><script defer src="/room.js"></script><script defer src="/app.js"></script><title>رقيب | غرفة عمليات التدقيق</title></head><body><main class="wrap">
 <header class="top"><div class="brand"><svg class="mark" aria-hidden="true" viewBox="0 0 120 120" width="44" height="44"><polygon points="60,12 101.57,36 101.57,84 60,108 18.43,84 18.43,36" fill="none" stroke="#22d3ee" stroke-width="8" stroke-linejoin="round"/><path d="M24 60 Q60 26 96 60 Q60 94 24 60 Z" fill="none" stroke="#e6f1fa" stroke-width="6" stroke-linejoin="round"/><circle cx="60" cy="60" r="13" fill="none" stroke="#ff8a1f" stroke-width="6"/><circle cx="60" cy="60" r="5" fill="#22d3ee"/><path d="M70 70 L84 84" stroke="#ff8a1f" stroke-width="7" stroke-linecap="round"/></svg><div><small>RAQEEB 0.7 · DUAL-AGENT AUDIT ROOM</small><h1>غرفة عمليات رقيب</h1></div></div>
 <div class="acts"><button class="btn ok" data-mode="normal">تشغيل الحالة السليمة</button><button class="btn bad" data-mode="fault">تشغيل حالة خلل الإجمالي</button><button type="button" class="btn" id="open-settings" aria-expanded="false" aria-controls="settings">⚙ الإعدادات</button></div></header>
-<section class="panelbox" id="settings" hidden aria-labelledby="settings-title"><h2 id="settings-title">الإعدادات</h2>
+<nav class="config" id="config" aria-label="الإعداد الحالي"></nav>
+<div class="scrim" id="scrim" hidden></div>
+<section class="drawer" id="settings" hidden role="dialog" aria-modal="true" aria-labelledby="settings-title" tabindex="-1">
+<div class="dh"><h2 id="settings-title">الإعدادات<small>SETTINGS</small></h2><button type="button" class="btn" id="close-settings" aria-label="إغلاق الإعدادات">✕</button></div>
 <form id="settings-form" autocomplete="off">
-<fieldset><legend>محرك الفاحص</legend>
-<label class="row"><input type="radio" name="engine" value="playwright"> حتمي (Playwright) — دون نموذج أو مفتاح</label>
-<label class="row"><input type="radio" name="engine" value="browser-use"> نموذج لغوي عبر browser-use خلف بوابة السياسات</label>
-<label class="row"><input type="checkbox" name="show_examiner_window"> إظهار نافذة متصفح الفاحص أثناء العمل (إضافةً إلى البث الحي)</label>
+<fieldset id="set-engine"><legend>01 · محرك بصير (الفاحص)</legend>
+<label class="opt"><input type="radio" name="engine" value="playwright"><span><b>حتمي</b> Playwright / Chromium — خطوات ثابتة من scenarios.json، دون نموذج أو مفتاح</span></label>
+<label class="opt"><input type="radio" name="engine" value="browser-use"><span><b>نموذج ذكاء اصطناعي</b> عبر browser-use — النموذج يكتب خلايا تمرّ كلها ببوابة السياسات</span></label>
 </fieldset>
-<fieldset><legend>نموذج الفاحص</legend>
+<fieldset id="set-model"><legend>02 · نموذج الذكاء الاصطناعي للفاحص</legend>
+<p class="muted">يُستخدم فقط حين يكون المحرك «نموذج ذكاء اصطناعي».</p>
 <label>المزوّد<select name="provider"><option value="anthropic">Anthropic</option><option value="openai">OpenAI</option><option value="google">Google</option></select></label>
 <label>اسم النموذج<input name="model" dir="ltr" spellcheck="false" placeholder="اكتب معرّف النموذج كما يسمّيه المزوّد"></label>
 </fieldset>
-<fieldset><legend>مفاتيح المزوّدين</legend>
+<fieldset id="set-keys"><legend>03 · مفاتيح المزوّدين</legend>
 <p class="muted" id="key-backend"></p>
 <div id="keys"></div>
+<p class="muted">لا يُعرض المفتاح بعد حفظه، ولا يُكتب في أي تقرير.</p>
 </fieldset>
-<fieldset><legend>المراجعة الاختيارية بالنموذجين</legend>
+<fieldset id="set-browser"><legend>04 · المتصفح</legend>
+<label class="opt"><input type="checkbox" name="show_examiner_window"><span><b>إظهار نافذة متصفح بصير</b> أثناء العمل، إضافةً إلى البث الحي داخل الغرفة</span></label>
+<p class="muted">متصفح A لبصير ومتصفح B لبرهان منفصلان: لكلٍّ ملف تعريف مؤقت، ولا يصلان إلا إلى أصل المنصة المستهدفة.</p>
+</fieldset>
+<fieldset id="set-target"><legend>05 · المنصة المستهدفة</legend>
+<div class="target"><b>المنصة الاصطناعية المدمجة</b><code dir="ltr">127.0.0.1 · /fixture</code></div>
+<p class="muted">رقيب 0.7 يدقّق منصته الاصطناعية المدمجة فقط، وفيها حالة سليمة وحالة خلل مقصودة في الإجمالي. ربط تطبيق خارجي يحتاج عنوانه وسيناريوهاته وقيمه المرجعية، ولم يُبنَ بعد.</p>
+</fieldset>
+<fieldset id="set-review"><legend>06 · المراجعة الاختيارية بالنموذجين</legend>
+<p class="muted">بعد التشغيل، يقرأ نموذجا OpenAI وClaude التقرير الموقّع ويعلّقان عليه عبر <code dir="ltr">model_review.py</code>؛ لا يغيّران الحكم.</p>
 <label>نموذج OpenAI<input name="openai_model" dir="ltr" spellcheck="false"></label>
 <label>نموذج Claude<input name="claude_model" dir="ltr" spellcheck="false"></label>
 </fieldset>
-<div class="buttons"><button type="submit">حفظ</button><button type="button" class="secondary" id="close-settings">إغلاق</button></div>
+<div class="buttons"><button type="submit" class="btn ok">حفظ</button></div>
 <p id="settings-status" role="status"></p>
 </form></section>
 <section class="room" aria-labelledby="room-title"><h2 id="room-title" class="sr-only">غرفة العمليات</h2>
@@ -36,6 +49,14 @@
 <ol id="timeline" class="timeline" aria-label="مراحل التدقيق"></ol></section>
 <div class="duo"><section class="dc" id="examiner" aria-busy="false"><span class="av" id="avB" aria-hidden="true"></span><h3><code>01</code>بصير · مفتش المنصة<small>BASEER · Platform Inspector · الفاحص</small></h3><p id="dcB" aria-live="polite">في الانتظار</p></section>
 <section class="dc u" id="reviewer" aria-busy="false"><span class="av" id="avU" aria-hidden="true"></span><h3><code>02</code>برهان · مدقق الجودة<small>BURHAN · Quality Auditor · المراجع</small></h3><p id="dcU" aria-live="polite">في الانتظار</p></section></div>
+<details class="panelbox how" id="how"><summary>كيف يعمل الفحص؟</summary><ol class="steps">
+<li><b>الخطة</b> يقرأ رقيب السيناريوهات الخمس وقيمها المرجعية من <code dir="ltr">scenarios.json</code>.</li>
+<li><b>بصير يفحص</b> في متصفح A: إما خطوات حتمية (Playwright)، وإما نموذج ذكاء اصطناعي عبر browser-use. يُدخل البيانات وينقر ويعيد فتح الصفحة، ويرصد ما يظهر.</li>
+<li><b>بوابة السياسات</b> كل إجراء يمرّ بها قبل التنفيذ: الأصل المسموح، والإجراءات المسموحة، ويُسجَّل في سجل الإجراءات.</li>
+<li><b>برهان يعيد التنفيذ</b> في متصفح B مستقل، دون أن يرى نتائج بصير.</li>
+<li><b>المرجع يحكم</b> تُطابَق ملاحظات الطرفين مع القيم المرجعية: اتفقا وطابقا = نجح، اتفقا وخالفا = عيب مؤكَّد، اختلفا = يحتاج مراجعة.</li>
+<li><b>الأدلة</b> لقطة لكل حالة ببصمة SHA-256، ثم يُوقَّع التقرير بـ HMAC-SHA256.</li>
+<li><b>التقرير</b> ينزل بصيغة JSON، ويمكن عرضه على نموذجين للمراجعة الاختيارية.</li></ol></details>
 <p class="note" id="engine-note">محلي فقط؛ لا يتصل بمنصات خارجية أو نماذج ذكاء اصطناعي.</p>
 <p id="status" role="status">جاهز للتشغيل</p>
 <section class="panelbox" id="result" hidden><h2 id="verdict"></h2><ul id="cases"></ul><a id="download" download="raqeeb-report.json">تنزيل التقرير بصيغة JSON</a></section>

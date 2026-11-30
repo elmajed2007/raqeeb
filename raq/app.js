@@ -66,7 +66,7 @@ fetch('/api/info').then(r=>r.ok?r.json():null).then(i=>{if(i&&i.engine==='browse
 const NAMES={anthropic:'Anthropic',openai:'OpenAI',google:'Google'};
 async function loadSettings(){
  const r=await fetch('/api/settings');if(!r.ok)throw Error(await readError(r));const s=await r.json();
- const f=$('#settings-form');
+ renderConfig(s);const f=$('#settings-form');
  f.engine.value=s.engine;f.show_examiner_window.checked=s.show_examiner_window;
  f.provider.value=s.examiner.provider;f.model.value=s.examiner.model;
  f.openai_model.value=s.review.openai_model;f.claude_model.value=s.review.claude_model;
@@ -79,15 +79,36 @@ async function loadSettings(){
   if(k.saved&&k.source!=='env'){const del=el('button','حذف','secondary small');del.type='button';del.dataset.del=p;row.append(del);}
   return row;}));
 }
-function showSettings(open){
- $('#settings').hidden=!open;$('#open-settings').setAttribute('aria-expanded',String(open));
- if(open){$('#settings-status').textContent='';loadSettings().then(()=>$('#settings').scrollIntoView({block:'start'})).catch(e=>$('#settings-status').textContent=e.message);}
+// Current configuration, always visible above the room; each chip opens its settings section.
+function renderConfig(s){
+ const k=s.keys[s.examiner.provider]||{},ai=s.engine==='browser-use',saved=Object.values(s.keys).filter(x=>x.saved).length;
+ const chips=[
+  ['set-engine','الفاحص (بصير)',ai?'نموذج ذكاء اصطناعي':'حتمي · Playwright',ai],
+  ['set-model','النموذج',ai?(NAMES[s.examiner.provider]+(s.examiner.model?' · '+s.examiner.model:' · لم يُحدَّد')):'غير مستخدم',ai&&!s.examiner.model],
+  ['set-keys','المفاتيح',saved?saved+' محفوظ':'لا مفاتيح',ai&&!k.saved],
+  ['set-browser','المتصفح',s.show_examiner_window?'نافذة ظاهرة + بث حي':'بث حي داخل الغرفة'],
+  ['set-target','المنصة المستهدفة','المنصة الاصطناعية المدمجة'],
+  ['set-review','المراجعة بالنموذجين',(s.review.openai_model||s.review.claude_model)?'مُعدّة':'غير مُعدّة']];
+ $('#config').replaceChildren(...chips.map(([id,k2,v,warn])=>{const b=el('button',null,'chip-cfg'+(warn===true&&(id==='set-model'||id==='set-keys')?' warn':''));b.type='button';
+  b.append(el('small',k2),el('b',v));b.addEventListener('click',()=>showSettings(true,id));return b;}));
 }
+let lastFocus=null;
+function showSettings(open,section){
+ const d=$('#settings');d.hidden=!open;$('#scrim').hidden=!open;$('#open-settings').setAttribute('aria-expanded',String(open));
+ document.body.classList.toggle('drawer-open',open);
+ if(open){lastFocus=document.activeElement;$('#settings-status').textContent='';d.focus();
+  loadSettings().then(()=>{if(section){const f=$('#'+section);f.scrollIntoView({block:'start'});f.classList.add('flash');setTimeout(()=>f.classList.remove('flash'),1200);}})
+   .catch(e=>$('#settings-status').textContent=e.message);}
+ else if(lastFocus)lastFocus.focus();
+}
+$('#scrim').addEventListener('click',()=>showSettings(false));
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#settings').hidden)showSettings(false);});
 async function saveSettings(body){
  const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  if(!r.ok)throw Error(await readError(r));
 }
 $('#open-settings').addEventListener('click',()=>showSettings($('#settings').hidden));
+fetch('/api/settings').then(r=>r.ok?r.json():null).then(x=>{if(x)renderConfig(x);}).catch(()=>{});
 $('#close-settings').addEventListener('click',()=>showSettings(false));
 $('#keys').addEventListener('click',async e=>{
  const p=e.target.dataset&&e.target.dataset.del;if(!p)return;
