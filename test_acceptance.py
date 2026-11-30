@@ -40,9 +40,11 @@ class QA(unittest.TestCase):
                 self.assertEqual(page.locator('#timeline button').count(), 8)  # control room stages, real buttons
                 sc = page.request.get(base + '/api/scenarios').json()
                 self.assertEqual(tuple(c['id'] for c in sc['cases']), CASE_IDS)
-                font = page.request.get(base + '/fonts/inter-400.woff2')
+                font = page.request.get(base + '/fonts/rajdhani-700.woff2')
                 self.assertEqual((font.status, font.headers['content-type']), (200, 'font/woff2'))
                 self.assertEqual(page.request.get(base + '/fonts/..%2Frun.py').status, 404)
+                expect(page.locator('#botB svg[data-role=inspector]')).to_have_count(1)  # BASEER drawn under the CSP
+                expect(page.locator('#botU svg[data-role=auditor]')).to_have_count(1)  # BURHAN
                 for mode, (code, label, failing) in EXPECTED.items():
                     page.locator(f'[data-mode={mode}]').click()
                     expect(page.locator('#examiner')).to_have_attribute('aria-busy', 'true', timeout=8000)

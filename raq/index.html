@@ -1,14 +1,7 @@
-<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"><script defer src="/room.js"></script><script defer src="/app.js"></script><title>رقيب | غرفة التدقيق</title></head><body><main>
-<header class="topbar"><div class="brand"><img src="/icon.svg" alt="" width="34" height="34"><div><p class="tag">RAQEEB 0.7 · DUAL-AGENT AUDIT ROOM</p><h1>غرفة عمليات رقيب</h1></div></div>
-<div class="controls"><button data-mode="normal">تشغيل الحالة السليمة</button><button class="secondary" data-mode="fault">تشغيل حالة خلل الإجمالي</button><button type="button" class="ghost" id="open-settings" aria-expanded="false" aria-controls="settings">⚙ الإعدادات</button></div></header>
-<section class="stage" aria-labelledby="stage-title"><h2 id="stage-title" class="sr-only">غرفة العمليات</h2>
-<canvas id="room" width="1920" height="960" role="img" aria-label="غرفة العمليات: جاهز للتشغيل"></canvas>
-<ol id="timeline" class="timeline" aria-label="مراحل التدقيق"></ol></section>
-<div class="agents"><section class="agent teal" id="examiner" aria-busy="false" aria-labelledby="ex-t"><h2 id="ex-t"><b>01</b> مفتش المنصة <small>Platform Inspector · الفاحص</small></h2><p id="ex-s" aria-live="polite">في الانتظار</p></section>
-<section class="agent orange" id="reviewer" aria-busy="false" aria-labelledby="rv-t"><h2 id="rv-t"><b>02</b> مدقق الجودة <small>Quality Auditor · المراجع</small></h2><p id="rv-s" aria-live="polite">في الانتظار</p></section></div>
-<p class="muted" id="engine-note">محلي فقط؛ لا يتصل بمنصات خارجية أو نماذج ذكاء اصطناعي.</p>
-<p id="status" role="status">جاهز للتشغيل</p>
-<section class="card" id="settings" hidden aria-labelledby="settings-title"><h2 id="settings-title">الإعدادات</h2>
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"><script defer src="/robots.js"></script><script defer src="/room.js"></script><script defer src="/app.js"></script><title>رقيب | غرفة عمليات التدقيق</title></head><body><main class="wrap">
+<header class="top"><div class="brand"><svg class="mark" aria-hidden="true" viewBox="0 0 120 120" width="44" height="44"><polygon points="60,12 101.57,36 101.57,84 60,108 18.43,84 18.43,36" fill="none" stroke="#22d3ee" stroke-width="8" stroke-linejoin="round"/><path d="M24 60 Q60 26 96 60 Q60 94 24 60 Z" fill="none" stroke="#e6f1fa" stroke-width="6" stroke-linejoin="round"/><circle cx="60" cy="60" r="13" fill="none" stroke="#ff8a1f" stroke-width="6"/><circle cx="60" cy="60" r="5" fill="#22d3ee"/><path d="M70 70 L84 84" stroke="#ff8a1f" stroke-width="7" stroke-linecap="round"/></svg><div><small>RAQEEB 0.7 · DUAL-AGENT AUDIT ROOM</small><h1>غرفة عمليات رقيب</h1></div></div>
+<div class="acts"><button class="btn ok" data-mode="normal">تشغيل الحالة السليمة</button><button class="btn bad" data-mode="fault">تشغيل حالة خلل الإجمالي</button><button type="button" class="btn" id="open-settings" aria-expanded="false" aria-controls="settings">⚙ الإعدادات</button></div></header>
+<section class="panelbox" id="settings" hidden aria-labelledby="settings-title"><h2 id="settings-title">الإعدادات</h2>
 <form id="settings-form" autocomplete="off">
 <fieldset><legend>محرك الفاحص</legend>
 <label class="row"><input type="radio" name="engine" value="playwright"> حتمي (Playwright) — دون نموذج أو مفتاح</label>
@@ -30,6 +23,21 @@
 <div class="buttons"><button type="submit">حفظ</button><button type="button" class="secondary" id="close-settings">إغلاق</button></div>
 <p id="settings-status" role="status"></p>
 </form></section>
-<section class="card" id="result" hidden><h2 id="verdict"></h2><ul id="cases"></ul><a id="download" download="raqeeb-report.json">تنزيل التقرير بصيغة JSON</a></section>
-<details class="card" id="log"><summary>سجل الأحداث</summary><ol id="events" aria-live="polite" aria-relevant="additions"></ol></details>
+<section class="room" aria-labelledby="room-title"><h2 id="room-title" class="sr-only">غرفة العمليات</h2>
+<div class="rh"><div class="t1">رقيب · غرفة عمليات التدقيق<small>RAQEEB · DUAL-AGENT AUDIT ROOM</small></div>
+<div class="st" aria-live="polite"><div class="en" id="stEn">READY</div><div class="ar" id="stAr">جاهز للتشغيل</div></div>
+<div class="clk" id="clk"><span id="clock">T+00:00.0</span><small id="clkS">STANDBY · 2 AGENTS</small></div></div>
+<div class="stage" id="roomstage">
+<svg class="beams" aria-hidden="true"><defs><linearGradient id="gb" x1="1" x2="0"><stop offset="0" stop-color="#22d3ee" stop-opacity=".5"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></linearGradient><linearGradient id="gu" x1="0" x2="1"><stop offset="0" stop-color="#ff8a1f" stop-opacity=".5"/><stop offset="1" stop-color="#ff8a1f" stop-opacity="0"/></linearGradient></defs><polygon id="beamB" fill="url(#gb)"/><polygon id="beamU" fill="url(#gu)"/></svg>
+<section class="agent b" id="agB" aria-label="بصير"><div class="bot" id="botB"></div><div class="plate"><b>بصير<span>BASEER</span></b><div class="rl">AGENT 01 · PLATFORM INSPECTOR</div><div class="s" id="psB">في الانتظار</div></div></section>
+<section class="center" aria-label="شاشة العمليات"><div class="screen" id="screen"><i class="c c1"></i><i class="c c2"></i><i class="c c3"></i><i class="c c4"></i><div id="panel"></div></div><div class="stats" id="stats"></div></section>
+<section class="agent u" id="agU" aria-label="برهان"><div class="bot" id="botU"></div><div class="plate"><b>برهان<span>BURHAN</span></b><div class="rl">AGENT 02 · QUALITY AUDITOR</div><div class="s" id="psU">في الانتظار</div></div></section>
+</div>
+<ol id="timeline" class="timeline" aria-label="مراحل التدقيق"></ol></section>
+<div class="duo"><section class="dc" id="examiner" aria-busy="false"><span class="av" id="avB" aria-hidden="true"></span><h3><code>01</code>بصير · مفتش المنصة<small>BASEER · Platform Inspector · الفاحص</small></h3><p id="dcB" aria-live="polite">في الانتظار</p></section>
+<section class="dc u" id="reviewer" aria-busy="false"><span class="av" id="avU" aria-hidden="true"></span><h3><code>02</code>برهان · مدقق الجودة<small>BURHAN · Quality Auditor · المراجع</small></h3><p id="dcU" aria-live="polite">في الانتظار</p></section></div>
+<p class="note" id="engine-note">محلي فقط؛ لا يتصل بمنصات خارجية أو نماذج ذكاء اصطناعي.</p>
+<p id="status" role="status">جاهز للتشغيل</p>
+<section class="panelbox" id="result" hidden><h2 id="verdict"></h2><ul id="cases"></ul><a id="download" download="raqeeb-report.json">تنزيل التقرير بصيغة JSON</a></section>
+<details class="log" id="log"><summary>سجل الأحداث</summary><ol id="events" aria-live="polite" aria-relevant="additions"></ol></details>
 </main></body></html>

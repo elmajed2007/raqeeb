@@ -12,8 +12,12 @@
 **شروط LGPL لمكتبات Qt:** يجب أن يتمكن المستخدم من استبدال مكتبات Qt بإصدار آخر. هذا متحقق لأن PySide6 تُثبَّت عبر pip كحزمة مستقلة. وإذا عدّلت مكتبات Qt نفسها، يجب نشر التعديلات.
 
 ## Fonts (raq/fonts/) — SIL Open Font License 1.1
-- Inter — © The Inter Project Authors (https://github.com/rsms/inter)
-- JetBrains Mono — © The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
 - IBM Plex Sans Arabic — © IBM Corp. (https://github.com/IBM/plex)
+- Rajdhani — © Indian Type Foundry (https://github.com/itfoundry/rajdhani)
+- JetBrains Mono — © The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
 
-Subsets were taken from the owner's "AI Agents Control Room" design file, where they are embedded. The visual design and robot characters of the control room are the owner's (src/scene.js), ported to `raq/room.js`.
+Taken from the Fontsource npm packages (@fontsource/*), subset per script.
+
+## Control room design and characters
+The control room design and the BASEER (بصير) and BURHAN (برهان) robot characters are the project owner's
+(raqeeb_audit_room_v0.7.html, RAQEEB-Characters-SVG). `raq/robots.js` carries their drawing code unchanged.

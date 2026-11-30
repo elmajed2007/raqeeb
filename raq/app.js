@@ -8,23 +8,23 @@ function chip(code,label){const c=el('span',null,'chip '+code);c.append(el('b',I
 function personas(actor){
  for(const name of ['examiner','reviewer']){$('#'+name).setAttribute('aria-busy',String(actor===name));}
 }
-// ---- Control room: the canvas draws the real run; the timeline is real buttons (keyboard + screen readers).
+// ---- Control room (BASEER / BURHAN): drawn from the real run; the stage bar is real buttons.
 const tl=$('#timeline');
 Room.STAGES.forEach((s,i)=>{const li=el('li'),b=el('button');b.type='button';b.disabled=true;
- b.append(el('b',String(i+1).padStart(2,'0')),el('span',s.ar));b.addEventListener('click',()=>{Room.choose(i);});li.append(b);tl.append(li);});
+ b.append(el('i',String(i+1).padStart(2,'0')),el('span',s.ar));b.addEventListener('click',()=>{Room.choose(i);});li.append(b);tl.append(li);});
 function stage(d,hot){
  [...tl.children].forEach((li,i)=>{const b=li.firstChild,done=d.done?true:i<d.idx,now=i===d.idx;
-  li.className=(done?'done ':'')+(now?'now ':'')+(now&&hot&&(i===5||i===7)?'hot':'');
+  li.className=(done?'done ':'')+(now?'now ':'')+(now&&hot?'hot':'');
   b.disabled=!(d.done&&done);if(now)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');});
 }
-Room.init($('#room'),stage);
+Room.init(stage);
 let liveSeq=0;
 function live(data,id){
  if(!data.live||data.live.seq===liveSeq||data.state!=='running')return;
- liveSeq=data.live.seq;const img=new Image();img.onload=()=>Room.frame(img);img.src='/api/run/'+id+'/live?'+liveSeq;
+ liveSeq=data.live.seq;const url='/api/run/'+id+'/live?'+liveSeq,img=new Image();img.onload=()=>Room.frame(url);img.src=url;
 }
 function show(data,id){
- Room.update(data,id);live(data,id);
+ Room.update(data,id,data.state==='done'?'/api/run/'+id+'/report.json':null);live(data,id);
  $('#events').replaceChildren(...data.events.map(e=>{const li=el('li');li.append(el('time',clock(e.at)),el('span',' '+e.label));return li;}));
  personas(data.state==='running'?(data.live&&data.live.actor)||data.events.at(-1)?.actor:null);
  if(data.state==='error')throw Error((data.events.at(-1)||{}).label||'لم يكتمل التشغيل.');

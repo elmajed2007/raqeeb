@@ -98,7 +98,7 @@ def serve(env, start):
     if method == 'GET' and path == '/api/scenarios':  # labels and observed fields for the control room
         return js({'version': VERSION, 'cases': [{'id': c['id'], 'label': c['label'], 'fields': c['fields']}
                                                  for c in SCENARIOS['cases']]})
-    if method == 'GET' and path in ('/', '/fixture', '/style.css', '/app.js', '/room.js', '/fixture.js', '/icon.svg'):
+    if method == 'GET' and path in ('/', '/fixture', '/style.css', '/app.js', '/room.js', '/robots.js', '/fixture.js', '/icon.svg'):
         name = {'/': 'index.html', '/fixture': 'fixture.html'}.get(path, path[1:])
         kind = ('application/javascript; charset=utf-8' if name.endswith('.js') else
                 'text/css; charset=utf-8' if name.endswith('.css') else
