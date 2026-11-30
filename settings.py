@@ -198,3 +198,79 @@ def migrate_env_file(path):
     if moved:
         path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
         os.chmod(path, 0o600)
+
+
+# ---------------------------------------------------------------- platform sign-ins (0.9)
+# One entry per platform origin. The username lives in sites.json (600); the password in the keyring (or the private
+# secrets file), under "site:<origin>". Neither ever appears in a report, the ledger, the events or the API.
+ORIGIN_RE = re.compile(r'https?://[A-Za-z0-9.-]+(:\d{1,5})?')
+
+
+def _sites_file():
+    return config_dir() / 'sites.json'
+
+
+def _secret_name(origin):
+    return 'site:' + origin
+
+
+def sites():
+    """Public view: origin, username, whether a password is saved. Never the password."""
+    store = KeyStore()
+    return [{'origin': o, 'username': v.get('username', ''), 'password_saved': bool(_site_password(store, o))}
+            for o, v in sorted(_read(_sites_file()).items())]
+
+
+def _site_password(store, origin):
+    if store._kr:
+        return store._kr.get_password(SERVICE, _secret_name(origin))
+    return _read(store._file).get(_secret_name(origin))
+
+
+def set_site(origin, username, password=None):
+    origin = (origin or '').strip().rstrip('/')
+    if not ORIGIN_RE.fullmatch(origin):
+        raise ValueError('عنوان المنصة يجب أن يكون مثل https://erp.example.com أو http://localhost:8069')
+    username = (username or '').strip()
+    if not 0 < len(username) <= 200:
+        raise ValueError('اسم المستخدم مطلوب')
+    if password is not None and not 0 < len(password) <= 500:
+        raise ValueError('كلمة المرور غير صالحة')
+    store = KeyStore()
+    with _LOCK:
+        data = _read(_sites_file())
+        data[origin] = {'username': username}
+        _private_write(_sites_file(), data)
+        if password is not None:
+            if store._kr:
+                store._kr.set_password(SERVICE, _secret_name(origin), password)
+            else:
+                sec = _read(store._file)
+                sec[_secret_name(origin)] = password
+                _private_write(store._file, sec)
+
+
+def delete_site(origin):
+    store = KeyStore()
+    with _LOCK:
+        data = _read(_sites_file())
+        if data.pop(origin, None) is not None:
+            _private_write(_sites_file(), data)
+        if store._kr:
+            try:
+                store._kr.delete_password(SERVICE, _secret_name(origin))
+            except Exception:
+                pass
+        else:
+            sec = _read(store._file)
+            if sec.pop(_secret_name(origin), None) is not None:
+                _private_write(store._file, sec)
+
+
+def site_login(origin):
+    """(username, password) for a run, or ConfigError with what is missing."""
+    entry = _read(_sites_file()).get(origin)
+    password = _site_password(KeyStore(), origin) if entry else None
+    if not entry or not password:
+        raise ConfigError(f'لا توجد بيانات دخول محفوظة للمنصة {origin}؛ أضفها في «⚙ الإعدادات» ← «المنصات وبيانات الدخول»')
+    return entry['username'], password

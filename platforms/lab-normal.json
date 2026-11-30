@@ -1,0 +1,211 @@
+{
+ "name": "منصة الفواتير التجريبية — سليمة",
+ "origin": "{lab}",
+ "login": {
+  "path": "/normal/login"
+ },
+ "note": "{run} يُستبدل برمز التشغيل حتى لا تتداخل السجلات بين تشغيل وآخر",
+ "cases": [
+  {
+   "id": "signin",
+   "label": "الدخول بالحساب وفتح قائمة الفواتير",
+   "steps": [],
+   "verify": [
+    {
+     "action": "goto",
+     "path": "/normal/invoices"
+    }
+   ],
+   "observe": [
+    {
+     "field": "heading",
+     "name": "عنوان الصفحة بعد الدخول",
+     "kind": "text",
+     "selector": "h1",
+     "expected": "الفواتير"
+    }
+   ]
+  },
+  {
+   "id": "create_invoice",
+   "label": "إدخال فاتورة: 3 × 120",
+   "steps": [
+    {
+     "action": "goto",
+     "path": "/normal/invoices/new"
+    },
+    {
+     "action": "fill",
+     "label": "العميل",
+     "value": "عميل رقيب {run}"
+    },
+    {
+     "action": "fill",
+     "label": "الكمية",
+     "value": "3"
+    },
+    {
+     "action": "fill",
+     "label": "سعر الوحدة",
+     "value": "120"
+    },
+    {
+     "action": "click",
+     "role": "button",
+     "name": "حفظ"
+    }
+   ],
+   "verify": [
+    {
+     "action": "goto",
+     "path": "/normal/invoices?customer=عميل رقيب {run}"
+    }
+   ],
+   "observe": [
+    {
+     "field": "rows",
+     "name": "عدد الفواتير المحفوظة",
+     "kind": "count",
+     "selector": "[data-row]",
+     "expected": "1"
+    },
+    {
+     "field": "total",
+     "name": "إجمالي الفاتورة",
+     "kind": "text",
+     "selector": "[data-row] [data-total]",
+     "expected": "360"
+    }
+   ]
+  },
+  {
+   "id": "analysis",
+   "label": "تحليل: فاتورتان لعميل واحد ومطابقة مجموع التذييل",
+   "steps": [
+    {
+     "action": "goto",
+     "path": "/normal/invoices/new"
+    },
+    {
+     "action": "fill",
+     "label": "العميل",
+     "value": "تحليل {run}"
+    },
+    {
+     "action": "fill",
+     "label": "الكمية",
+     "value": "3"
+    },
+    {
+     "action": "fill",
+     "label": "سعر الوحدة",
+     "value": "120"
+    },
+    {
+     "action": "click",
+     "role": "button",
+     "name": "حفظ"
+    },
+    {
+     "action": "goto",
+     "path": "/normal/invoices/new"
+    },
+    {
+     "action": "fill",
+     "label": "العميل",
+     "value": "تحليل {run}"
+    },
+    {
+     "action": "fill",
+     "label": "الكمية",
+     "value": "2"
+    },
+    {
+     "action": "fill",
+     "label": "سعر الوحدة",
+     "value": "50"
+    },
+    {
+     "action": "click",
+     "role": "button",
+     "name": "حفظ"
+    }
+   ],
+   "verify": [
+    {
+     "action": "goto",
+     "path": "/normal/invoices?customer=تحليل {run}"
+    }
+   ],
+   "observe": [
+    {
+     "field": "rows",
+     "name": "عدد فواتير العميل",
+     "kind": "count",
+     "selector": "[data-row]",
+     "expected": "2"
+    },
+    {
+     "field": "sum",
+     "name": "مجموع الفواتير في التذييل",
+     "kind": "text",
+     "selector": "[data-sum]",
+     "expected": "460"
+    },
+    {
+     "field": "footer_matches",
+     "name": "التذييل يساوي مجموع الصفوف",
+     "kind": "sum_check",
+     "rows": "[data-row] [data-total]",
+     "total": "[data-sum]",
+     "expected": "متطابق"
+    }
+   ]
+  },
+  {
+   "id": "reject_zero",
+   "label": "رفض فاتورة بكمية صفر",
+   "steps": [
+    {
+     "action": "goto",
+     "path": "/normal/invoices/new"
+    },
+    {
+     "action": "fill",
+     "label": "العميل",
+     "value": "صفر {run}"
+    },
+    {
+     "action": "fill",
+     "label": "الكمية",
+     "value": "0"
+    },
+    {
+     "action": "fill",
+     "label": "سعر الوحدة",
+     "value": "50"
+    },
+    {
+     "action": "click",
+     "role": "button",
+     "name": "حفظ"
+    }
+   ],
+   "verify": [
+    {
+     "action": "goto",
+     "path": "/normal/invoices?customer=صفر {run}"
+    }
+   ],
+   "observe": [
+    {
+     "field": "rows",
+     "name": "فواتير محفوظة بكمية صفر",
+     "kind": "count",
+     "selector": "[data-row]",
+     "expected": "0"
+    }
+   ]
+  }
+ ]
+}

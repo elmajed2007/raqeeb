@@ -37,9 +37,9 @@ function derive() {
   S.last = idx;
   return { idx, running: true };
 }
-const plan = () => (S.view && S.view.plan) || (S.view && S.view.result && S.view.result.type === 'site' ? S.view.result.cases.map(c => ({ id: c.id, label: c.label, fields: Object.keys(c.examiner) })) : S.scen);
+const plan = () => (S.view && S.view.plan) || (S.view && S.view.result && S.view.result.type ? S.view.result.cases.map(c => ({ id: c.id, label: c.label, fields: Object.keys(c.examiner) })) : S.scen);
 const target = () => (S.view && (S.view.target || (S.view.result && S.view.result.target))) || '127.0.0.1 · /fixture';
-const site = () => !!(S.view && (S.view.plan || (S.view.result && S.view.result.type === 'site')));
+const site = () => !!(S.view && ((S.view.result && S.view.result.type === 'site') || (!S.view.result && S.view.plan && S.view.plan[0] && S.view.plan[0].id === 'load')));
 const recorded = actor => (S.view.events || []).filter(e => e.actor === actor && e.evidence).map(e => e.case);
 const label = id => (plan().find(c => c.id === id) || {}).label || id;
 
@@ -70,7 +70,7 @@ function defectCard() {
   const bad = failRows();
   if (!bad.length) {
     const n = S.view.result.review.length;
-    if (site()) return `<div class="card okc"><div class="hd">لا عيوب<code>NO DEFECTS</code></div><div class="bd"><label>الفحوص</label><div class="v pass">${n}/${n}</div><label>بصير = برهان = القواعد</label><div>كل الفحوص مطابقة</div></div></div>`;
+    if (site() || S.view.result.type === 'platform') return `<div class="card okc"><div class="hd">لا عيوب<code>NO DEFECTS</code></div><div class="bd"><label>الفحوص</label><div class="v pass">${n}/${n}</div><label>${site() ? 'بصير = برهان = القواعد' : 'بصير = برهان = القيم المرجعية'}</label><div>${site() ? 'كل الفحوص مطابقة' : 'كل الحالات مطابقة'}</div></div></div>`;
     const t = S.view.result.review.find(r => r.id === 'sum') || S.view.result.review[0];
     const f = t.fields.find(x => x.field === 'total') || t.fields[0];
     return `<div class="card okc"><div class="hd">لا عيوب<code>NO DEFECTS</code></div><div class="bd"><label>${esc(FIELD_AR[f.field] || f.field)}</label><div class="v pass">${esc(fmtV(f.expected))}</div><label>الفاحص = المراجع = المرجع</label><div>${n}/${n} متطابقة</div></div></div>`;
@@ -78,7 +78,7 @@ function defectCard() {
   const b = bad[0], f = b.fields.find(x => 'examiner_ok' in x ? !(x.examiner_ok && x.reviewer_ok) : String(x.examiner) !== String(x.expected) || String(x.reviewer) !== String(x.expected)) || b.fields[0];
   const agree = b.status === 'fail', more = bad.length > 1 ? `<div class="more">وفي ${bad.length - 1} حالة أخرى: ${esc(bad.slice(1).map(x => label(x.id)).join('، '))}</div>` : '';
   return `<div class="card"><div class="hd">${agree ? 'عيب مؤكَّد' : 'يحتاج مراجعة'}<code>DEFECT · ${esc(b.id.toUpperCase())}</code></div><div class="bd">` +
-    `<label>${f.name ? 'الفحص' : 'الحقل'}</label><div class="fld">${esc(f.name || FIELD_AR[f.field] || f.field)}</div><label>${f.name ? 'القاعدة' : 'المتوقع (المرجع)'}</label><div class="v pass">${esc(fmtV(f.expected))}</div>` +
+    `<label>${site() ? 'الفحص' : 'الحقل'}</label><div class="fld">${esc(f.name || FIELD_AR[f.field] || f.field)}</div><label>${site() ? 'القاعدة' : 'المتوقع (المرجع)'}</label><div class="v pass">${esc(fmtV(f.expected))}</div>` +
     `<label>ما رآه بصير</label><div class="v bad">${esc(fmtV(f.examiner))}</div><label>ما رآه برهان</label><div class="v bad">${esc(fmtV(f.reviewer))}</div>` +
     `<div class="agree"><span>${agree ? 'تكرّر عند الطرفين' : 'اختلف الطرفان'}</span><code>${agree ? '2/2' : '1/2'}</code></div>${more}</div></div>`;
 }
@@ -103,7 +103,7 @@ function panel(d) {
     const who = k === 'recheck' ? 'reviewer' : 'examiner', acts = r.ledger.filter(l => l.actor === who);
     const list = (k === 'entry' ? acts.filter(a => a.step.action === 'fill') : k === 'test' ? acts.filter(a => a.step.action !== 'fill') : acts).slice(0, 12);
     return head(STAGES[d.idx].ar, STAGES[d.idx].en, `${list.length} من ${acts.length} إجراءً · سجل البوابة`) +
-      `<div class="list">${list.map(a => row(a.act, `${label(a.case)} · ${a.step.label || (a.step.name ? 'نقر «' + a.step.name + '»' : a.step.url ? 'فتح ' + a.step.url : STEP_AR[a.step.action] || a.step.action)}${a.step.value != null ? ' = ' + a.step.value : ''}`,
+      `<div class="list">${list.map(a => row(a.act, `${label(a.case)} · ${a.step.label || (a.step.name ? 'نقر «' + a.step.name + '»' : a.step.url ? 'فتح ' + a.step.url : a.step.path ? 'فتح ' + a.step.path : a.step.user ? 'دخول بالحساب ' + a.step.user : STEP_AR[a.step.action] || a.step.action)}${a.step.value != null ? ' = ' + a.step.value : ''}`,
         tag(a.decision === 'allow' ? 'سمحت البوابة' : 'رفضت البوابة', who === 'reviewer' ? 'u' : 'b'))).join('')}</div>`;
   }
   if (k === 'detect') {

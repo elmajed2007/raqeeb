@@ -89,11 +89,15 @@ class PolicyGate:
     """Every browser action is a proposal checked here before it runs. Today the proposer is the reviewed
     scenario file; a model proposer (browser-use) must pass through the same gate. Denials are logged, never run."""
     ALLOWED = {'fill': {'action', 'label', 'value'}, 'click': {'action', 'role', 'name'}, 'reload': {'action'},
-               'open': {'action', 'url'}, 'inspect': {'action'}}  # open/inspect: the read-only link audit (0.8)
+               'open': {'action', 'url'}, 'inspect': {'action'},  # the read-only link audit (0.8)
+               'goto': {'action', 'path'}, 'login': {'action', 'user', 'password'}}  # platform audit (0.9)
     ROLES = {'button'}
+    WRITES = {'fill', 'click'}
 
-    def __init__(self, ledger, origin=None):
-        self.ledger, self.seq, self.origin = ledger, 0, origin
+    def __init__(self, ledger, origin=None, write=True):
+        # origin=None: the built-in fixture (its own scenario file). With an origin, fill/click run only when this
+        # run was confirmed for writing (ADR-003); the reviewer's gate never allows them.
+        self.ledger, self.seq, self.origin, self.write = ledger, 0, origin, write
 
     def check(self, step):
         keys = self.ALLOWED.get(step.get('action'))
@@ -107,8 +111,14 @@ class PolicyGate:
             return 'دور عنصر غير مسموح'
         if step['action'] == 'open' and not (self.origin and (step['url'] == self.origin or step['url'].startswith(self.origin + '/'))):
             return 'فتح عنوان خارج المنصة المستهدفة'
-        if step['action'] in ('open', 'inspect') and not self.origin:
-            return 'الإجراء متاح في تدقيق الرابط فقط'
+        if step['action'] in ('open', 'inspect', 'goto', 'login') and not self.origin:
+            return 'الإجراء متاح في تدقيق الروابط والمنصات فقط'
+        if step['action'] == 'goto' and (not step['path'].startswith('/') or step['path'].startswith('//')):
+            return 'مسار خارج المنصة المستهدفة'
+        if step['action'] == 'login' and step['password'] != '••••':
+            return 'كلمة المرور لا تُسجَّل'
+        if step['action'] in self.WRITES and self.origin and not self.write:
+            return 'الكتابة غير مسموحة في هذا التشغيل'
         return None
 
     # ADR-001 L2 for model-written Python cells (browser-use). Defense in depth, not a sandbox: Python can reach the
@@ -254,6 +264,54 @@ def judge_site(cases, folder):
     return out
 
 
+# ---------------------------------------------------------------- platform audit (0.9): data entered, effect checked
+def validate_platform_cases(cases):
+    if not isinstance(cases, list) or not cases:
+        raise ValueError('platform cases are missing')
+    seen = set()
+    for c in cases:
+        if not isinstance(c, dict) or set(c) != {'id', 'label', 'examiner', 'reviewer', 'expected', 'names', 'evidence', 'sha256'}:
+            raise ValueError('platform case: unexpected fields')
+        if c['id'] in seen or not re.fullmatch(r'[a-z][a-z0-9_]{0,40}', str(c['id'])) or c['evidence'] != c['id'] + '.png':
+            raise ValueError(f"platform case {c.get('id')}: bad id or evidence")
+        seen.add(c['id'])
+        if not isinstance(c['sha256'], str) or not re.fullmatch(r'[0-9a-f]{64}', c['sha256']):
+            raise ValueError(f"case {c['id']}: sha256 must be 64 hex characters")
+        fields = set(c['expected'])
+        if not fields or set(c['names']) != fields or any(not isinstance(c[s], dict) or set(c[s]) != fields
+                                                          for s in ('examiner', 'reviewer')):
+            raise ValueError(f"case {c['id']}: observations must cover {sorted(fields)}")
+
+
+def _same(a, b):
+    if a is None or b is None:
+        return False
+    na, nb = normalize_number(a), normalize_number(b)
+    return (na == nb) if (na is not None and nb is not None) else unicodedata.normalize('NFC', str(a).strip()) == unicodedata.normalize('NFC', str(b).strip())
+
+
+def judge_platform(cases, folder):
+    """As judge(): a missing reading or BASEER/BURHAN disagreement -> review; both agree with the reference -> pass;
+    both agree and differ from it -> fail (a confirmed defect). Numbers compare after digit normalization."""
+    out = []
+    for c in cases:
+        img = folder / c['evidence']
+        valid = img.is_file() and hashlib.sha256(img.read_bytes()).hexdigest() == c['sha256']
+        rows, status = [], 'pass'
+        for f, exp in c['expected'].items():
+            ex, rv = c['examiner'][f], c['reviewer'][f]
+            rows.append({'field': f, 'name': c['names'][f], 'expected': exp, 'examiner': ex, 'reviewer': rv})
+            if ex is None or rv is None or not _same(ex, rv):
+                status = 'review'
+            elif not _same(ex, exp) and status == 'pass':
+                status = 'fail'
+        if not valid:
+            status = 'review'
+        out.append({'id': c['id'], 'status': status, 'label': CASE_LABEL[status], 'evidence_valid': valid,
+                    'fields': rows, 'evidence': c['evidence']})
+    return out
+
+
 def overall(review):
     codes = {r['status'] for r in review}
     code = 'review' if 'review' in codes else 'fail' if 'fail' in codes else 'pass'
@@ -302,6 +360,9 @@ def load_verified(path):
     good = hmac.new(_key(path.parent.parent, create=False), _canonical(body), hashlib.sha256).hexdigest()
     if doc['integrity'].get('alg') != 'HMAC-SHA256' or not hmac.compare_digest(good, str(doc['integrity'].get('mac'))):
         raise IntegrityError('report signature does not verify: it was changed after it was issued')
+    if body.get('type') == 'platform':
+        validate_platform_cases(body.get('cases'))
+        return body, judge_platform(body['cases'], path.parent)
     if body.get('type') == 'site':
         validate_site_cases(body.get('cases'))
         return body, judge_site(body['cases'], path.parent)

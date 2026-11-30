@@ -42,13 +42,13 @@ function show(data,id){
   for(const f of a.fields){const tr=el('tr');[f.name||FIELD[f.field]||f.field,fmt(f.expected),fmt(f.examiner),fmt(f.reviewer)].forEach(v=>tr.append(el('td',v)));t.append(tr);}
   li.append(head,t);if(!a.evidence_valid)li.append(el('p','بصمة الصورة لا تطابق التقرير','warn'));return li;
  }));
- $('#download').href='/api/run/'+id+'/report.json';
+ $('#download').href='/api/run/'+id+'/report.json';$('#audit-md').href='/api/run/'+id+'/audit.md';
  $('#status').textContent='اكتمل التشغيل';
 }
 async function readError(response){try{return (await response.json()).error;}catch{return 'تعذّر الاتصال بلوحة رقيب ('+response.status+')';}}
 // ---- Runs: the built-in platform (normal/fault) or a real link (mode=url, read-only).
 function begin(){
- buttons.forEach(x=>x.disabled=true);$('#audit-go').disabled=true;
+ buttons.forEach(x=>x.disabled=true);$('#audit-go').disabled=true;$('#platform-go').disabled=true;
  $('#result').hidden=true;$('#events').replaceChildren();liveSeq=0;Room.reset();$('#status').textContent='يجري الآن…';
 }
 async function follow(id){
@@ -60,17 +60,37 @@ async function follow(id){
    await new Promise(r=>setTimeout(r,350));
   }
   throw Error('لم يصل التقرير خلال المهلة');
- }catch(e){$('#status').textContent=e.message;personas(null);}finally{buttons.forEach(x=>x.disabled=false);$('#audit-go').disabled=false;}
+ }catch(e){$('#status').textContent=e.message;personas(null);}finally{buttons.forEach(x=>x.disabled=false);$('#audit-go').disabled=false;$('#platform-go').disabled=false;}
 }
 async function start(path,init){
  begin();
  try{const response=await fetch(path,{method:'POST',...init});if(!response.ok)throw Error(await readError(response));
   const {id}=await response.json();await follow(id);}
- catch(e){$('#status').textContent=e.message;personas(null);buttons.forEach(x=>x.disabled=false);$('#audit-go').disabled=false;}
+ catch(e){$('#status').textContent=e.message;personas(null);buttons.forEach(x=>x.disabled=false);$('#audit-go').disabled=false;$('#platform-go').disabled=false;}
 }
 for(const b of buttons)b.addEventListener('click',()=>start('/api/run?mode='+b.dataset.mode));
 $('#audit-form').addEventListener('submit',e=>{e.preventDefault();
  start('/api/run?mode=url',{headers:{'Content-Type':'application/json'},body:JSON.stringify({url:$('#target-url').value.trim()})});});
+// ---- Platform audits (0.9): sign in, enter data, analyse; writing needs a fresh confirmation every run (ADR-003).
+let PLATFORMS=[];
+function loadPlatforms(){fetch('/api/platforms').then(r=>r.json()).then(j=>{PLATFORMS=j.platforms||[];
+ $('#platform-select').replaceChildren(...PLATFORMS.map(p=>{const o=el('option',p.name+' · '+p.origin);o.value=p.id;return o;}));
+ $('#platform-form').hidden=!PLATFORMS.length;}).catch(()=>{});}
+loadPlatforms();
+$('#platform-form').addEventListener('submit',e=>{e.preventDefault();
+ const p=PLATFORMS.find(x=>x.id===$('#platform-select').value);if(!p)return;
+ const go=confirm=>start('/api/run?mode=platform',{headers:{'Content-Type':'application/json'},body:JSON.stringify({platform:p.id,...(confirm?{confirm_write:true}:{})})});
+ if(!p.writes)return go(false);
+ const d=$('#write-confirm');$('#wc-check').checked=false;
+ $('#wc-text').textContent='سيدخل بصير إلى '+p.origin+' بحسابك المحفوظ، ويُنشئ سجلات حقيقية ('+p.cases+' حالات) ثم يحلّلها. يُطلب هذا التأكيد في كل تشغيل ولا يُحفظ.';
+ d.returnValue='';d.showModal();d.onclose=()=>{if(d.returnValue==='ok'&&$('#wc-check').checked)go(true);};});
+async function loadSites(){const r=await fetch('/api/sites');const j=await r.json();renderSites(j.sites||[]);}
+function renderSites(list){$('#sites').replaceChildren(...list.map(x=>{const li=el('li');li.append(el('code',x.origin),el('span',' · '+x.username+(x.password_saved?' · كلمة المرور محفوظة':' · بلا كلمة مرور')));
+ const del=el('button','حذف','secondary small');del.type='button';del.addEventListener('click',()=>saveSite({origin:x.origin,delete:true}));li.append(del);return li;}));}
+async function saveSite(body){const r=await fetch('/api/sites',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const j=await r.json();if(!r.ok){$('#settings-status').textContent=j.error;return;}renderSites(j.sites);$('#site-pass').value='';
+ $('#settings-status').textContent=body.delete?'حُذفت بيانات الدخول.':'حُفظت بيانات الدخول.';}
+$('#site-save').addEventListener('click',()=>saveSite({origin:$('#site-origin').value.trim(),username:$('#site-user').value.trim(),password:$('#site-pass').value}));
 // Raqeeb's own window starts link audits from its browser tab (with the logged-in session) and hands the run here.
 window.raqeebFollow=(id,url)=>{begin();if(url)$('#target-url').value=url;follow(id);};
 fetch('/api/info').then(r=>r.ok?r.json():null).then(i=>{if(i&&i.engine==='browser-use')$('#engine-note').textContent='الفاحص نموذج '+i.model+' عبر browser-use خلف بوابة السياسات؛ المراجع والحكم حتميان ومحليان.';}).catch(()=>{});
@@ -79,7 +99,7 @@ fetch('/api/info').then(r=>r.ok?r.json():null).then(i=>{if(i&&i.engine==='browse
 const NAMES={anthropic:'Anthropic',openai:'OpenAI',google:'Google'};
 async function loadSettings(){
  const r=await fetch('/api/settings');if(!r.ok)throw Error(await readError(r));const s=await r.json();
- renderConfig(s);const f=$('#settings-form');
+ renderConfig(s);loadSites();const f=$('#settings-form');
  f.engine.value=s.engine;f.show_examiner_window.checked=s.show_examiner_window;
  f.provider.value=s.examiner.provider;f.model.value=s.examiner.model;
  f.openai_model.value=s.review.openai_model;f.claude_model.value=s.review.claude_model;
@@ -100,7 +120,7 @@ function renderConfig(s){
   ['set-model','النموذج',ai?(NAMES[s.examiner.provider]+(s.examiner.model?' · '+s.examiner.model:' · لم يُحدَّد')):'غير مستخدم',ai&&!s.examiner.model],
   ['set-keys','المفاتيح',saved?saved+' محفوظ':'لا مفاتيح',ai&&!k.saved],
   ['set-browser','المتصفح',s.show_examiner_window?'نافذة ظاهرة + بث حي':'بث حي داخل الغرفة'],
-  ['set-target','المنصة المستهدفة','أي رابط · أو المدمجة'],
+  ['set-target','المنصة المستهدفة','روابط · منصات بالدخول'],['set-sites','بيانات الدخول','المنصات المحفوظة'],
   ['set-review','المراجعة بالنموذجين',(s.review.openai_model||s.review.claude_model)?'مُعدّة':'غير مُعدّة']];
  $('#config').replaceChildren(...chips.map(([id,k2,v,warn])=>{const b=el('button',null,'chip-cfg'+(warn===true&&(id==='set-model'||id==='set-keys')?' warn':''));b.type='button';
   b.append(el('small',k2),el('b',v));b.addEventListener('click',()=>showSettings(true,id));return b;}));

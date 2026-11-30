@@ -202,7 +202,7 @@ def run_site_role(pw, role, url, cookies, gate, emit, folder=None, frame=None):
 
 def execute_site(url, cookies, folder, emit, ledger, frame=None):
     from playwright.sync_api import sync_playwright
-    gate = PolicyGate(ledger, origin=origin_of(url))
+    gate = PolicyGate(ledger, origin=origin_of(url), write=False)  # read-only: open and inspect only
     jar = _cookies_for(cookies, url)
     if jar:
         emit('examiner', f'استُخدمت جلسة الدخول من مستعرض رقيب ({len(jar)} ملف تعريف ارتباط، لا تُحفظ)')

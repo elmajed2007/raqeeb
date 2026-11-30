@@ -1,10 +1,11 @@
-import os, argparse, json, threading, uuid
+import os, argparse, json, re, threading, uuid
 from pathlib import Path
 from wsgiref.simple_server import make_server, WSGIServer
 from socketserver import ThreadingMixIn
 from urllib.parse import parse_qs
 
-from core import CASE_IDS, SCENARIOS, judge, judge_site, now, overall, sign, validate_cases, validate_site_cases
+from core import (CASE_IDS, SCENARIOS, judge, judge_platform, judge_site, now, overall, sign, validate_cases,
+                  validate_platform_cases, validate_site_cases)
 
 ROOT = Path(__file__).resolve().parent
 REPORTS = Path(os.environ.get('RAQEEB_REPORTS') or ROOT / 'reports')
@@ -18,7 +19,7 @@ VERSION = SCENARIOS['version']
 APP_TOKEN = os.environ.get('RAQEEB_APP_TOKEN', '')  # Raqeeb's own window may hand over its browser session
 
 
-def execute(rid, mode, url=None, cookies=None):
+def execute(rid, mode, url=None, cookies=None, platform=None, confirmed=False):
     events, ledger, started = [], [], now()
 
     def emit(actor, label, case=None, evidence=None):
@@ -35,7 +36,20 @@ def execute(rid, mode, url=None, cookies=None):
                 RUNS[rid]['live'] = {'actor': actor, 'seq': RUNS[rid].get('live', {}).get('seq', 0) + 1,
                                      'action': action, 'case': case}
 
-        if mode == 'url':  # read-only audit of the link the user opened; cookies live only in this call
+        if mode == 'platform':  # sign in, enter data, check its effect (ADR-003)
+            from platform_audit import execute_platform
+            pid, p = platform
+            emit('examiner', f"المنصة: {p['name']} · {p['origin']}")
+            cases = execute_platform(pid, p, rid[:6], folder, emit, ledger, frame, confirmed)
+            emit('reviewer', 'مطابقة ما رآه بصير وبرهان مع القيم المرجعية وبصمات الأدلة')
+            validate_platform_cases(cases)
+            review = judge_platform(cases, folder)
+            extra = {'type': 'platform', 'platform': pid, 'target': p['origin'], 'platform_name': p['name'],
+                     'writes_confirmed': bool(confirmed),
+                     'environment': 'منصة حقيقية بحساب المستخدم' + (' · أكّد المستخدم الكتابة لهذا التشغيل' if confirmed else ' · قراءة فقط'),
+                     'examiner': 'Playwright / Chromium (متصفح A) · دخول وإدخال بيانات بخطوات ملف المنصة',
+                     'reviewer': 'متصفح B مستقل يقرأ الأثر فقط دون تكرار الإدخال + قيم مرجعية، ليس نموذج ذكاء اصطناعي'}
+        elif mode == 'url':  # read-only audit of the link the user opened; cookies live only in this call
             from site_audit import execute_site, public_url
             from settings import effective
             if effective()['engine'] == 'browser-use':
@@ -79,6 +93,18 @@ def execute(rid, mode, url=None, cookies=None):
             finished = [k for k, v in RUNS.items() if v['state'] != 'running']
             for k in finished[:-KEEP_RUNS]:
                 RUNS.pop(k, None)
+
+
+def read_json(env, limit):
+    if not env.get('CONTENT_TYPE', '').startswith('application/json'):
+        raise ValueError('صيغة غير مدعومة')
+    size = int(env.get('CONTENT_LENGTH') or 0)
+    if not 0 < size <= limit:
+        raise ValueError('حجم الطلب غير مقبول')
+    body = json.loads(env['wsgi.input'].read(size))
+    if not isinstance(body, dict):
+        raise ValueError('صيغة غير صالحة')
+    return body
 
 
 def examiner_label():  # provider and model only, never a key
@@ -149,13 +175,55 @@ def serve(env, start):
             except (ValueError, AttributeError) as e:
                 return js({'error': str(e)}, '400 Bad Request')
             return js(settings.public_view())
+    if path == '/api/platforms' and method == 'GET':
+        from platform_audit import platforms, public
+        try:
+            return js({'platforms': [public(k, v) for k, v in platforms().items()]})
+        except ValueError as e:
+            return js({'platforms': [], 'error': str(e)})
+    if path == '/api/sites':  # platform sign-ins: usernames shown, passwords write-only
+        import settings
+        if method == 'POST':
+            if env.get('HTTP_ORIGIN') != ORIGIN:
+                return js({'error': 'الطلب يجب أن يأتي من لوحة رقيب المحلية'}, '403 Forbidden')
+            try:
+                body = read_json(env, 4096)
+                if body.get('delete'):
+                    settings.delete_site(str(body.get('origin', '')))
+                else:
+                    pw = body.get('password')
+                    settings.set_site(body.get('origin'), body.get('username'), pw if isinstance(pw, str) and pw else None)
+            except (ValueError, AttributeError) as e:
+                return js({'error': str(e)}, '400 Bad Request')
+        return js({'sites': settings.sites()})
     if method == 'POST' and path == '/api/run':
         if env.get('HTTP_ORIGIN') != ORIGIN:
             return js({'error': 'الطلب يجب أن يأتي من لوحة رقيب المحلية'}, '403 Forbidden')
         args = parse_qs(env.get('QUERY_STRING', ''), keep_blank_values=True)
-        if set(args) != {'mode'} or len(args['mode']) != 1 or args['mode'][0] not in ('normal', 'fault', 'url'):  # A2-001
+        if set(args) != {'mode'} or len(args['mode']) != 1 or args['mode'][0] not in ('normal', 'fault', 'url', 'platform'):  # A2-001
             return js({'error': 'سيناريو غير معروف'}, '400 Bad Request')
-        mode, url, cookies, plan = args['mode'][0], None, None, None
+        mode, url, cookies, plan, platform, confirmed = args['mode'][0], None, None, None, None, False
+        if mode == 'platform':
+            from platform_audit import platforms, plan as platform_plan, writes
+            try:
+                req = read_json(env, 4096)
+                if set(req) - {'platform', 'confirm_write'}:
+                    raise ValueError('صيغة غير صالحة')
+                found = platforms()
+                if req.get('platform') not in found:
+                    raise ValueError('منصة غير معروفة')
+                platform = (req['platform'], found[req['platform']])
+                confirmed = req.get('confirm_write') is True
+                if writes(platform[1]) and not confirmed:  # ADR-003: production writes need an explicit yes, every run
+                    raise ValueError('هذا التشغيل يُدخل بيانات في المنصة؛ أكّد الكتابة أولًا')
+                from settings import ConfigError, site_login
+                try:
+                    site_login(platform[1]['origin'])  # say it now, not after the browsers start
+                except ConfigError as e:
+                    raise ValueError(str(e)) from None
+            except (ValueError, AttributeError) as e:
+                return js({'error': str(e)}, '400 Bad Request')
+            plan = {'plan': platform_plan(platform[1]), 'target': platform[1]['origin']}
         if mode == 'url':
             from site_audit import validate_url, plan as site_plan, public_url
             try:
@@ -184,7 +252,7 @@ def serve(env, start):
             if any(r['state'] == 'running' for r in RUNS.values()):
                 return js({'error': 'سيناريو قيد التنفيذ'}, '409 Conflict')
             RUNS[rid] = {'state': 'running', 'events': [], **(plan or {})}
-        threading.Thread(target=execute, args=(rid, mode, url, cookies), daemon=True).start()
+        threading.Thread(target=execute, args=(rid, mode, url, cookies, platform, confirmed), daemon=True).start()
         return js({'id': rid}, '202 Accepted')
     parts = path.strip('/').split('/')
     if method == 'GET' and len(parts) in (3, 4) and parts[:2] == ['api', 'run']:
@@ -201,7 +269,15 @@ def serve(env, start):
                 jpeg = (RUNS.get(rid) or {}).get('frame')
             if jpeg:
                 return response(jpeg, kind='image/jpeg')
-        elif parts[3] in FILES:
+        elif parts[3] == 'audit.md':  # the skill-format audit report, built from the verified signed report
+            f = REPORTS / rid / 'report.json'
+            if f.is_file():
+                import audit_report
+                try:
+                    return response(audit_report.build(f).encode(), kind='text/markdown; charset=utf-8')
+                except ValueError as e:
+                    return js({'error': 'التقرير لا يُتحقق منه: ' + str(e)}, '409 Conflict')
+        elif parts[3] in FILES or re.fullmatch(r'[a-z][a-z0-9_]{0,40}\.png', parts[3]):
             f = REPORTS / rid / parts[3]
             if f.is_file():
                 return response(f.read_bytes(), kind='application/json; charset=utf-8' if f.suffix == '.json' else 'image/png')
@@ -217,6 +293,14 @@ if __name__ == '__main__':
     ap.add_argument('--port', type=int, default=8765)
     a = ap.parse_args()
     ORIGIN = f'http://127.0.0.1:{a.port}'
+    if os.environ.get('RAQEEB_LAB', '1') != '0':  # the built-in test platform, one port up (ADR-003)
+        import lab
+        try:
+            lab_server = make_server('127.0.0.1', a.port + 1, lab.app, server_class=Threaded)
+            os.environ['RAQEEB_LAB_ORIGIN'] = f'http://127.0.0.1:{a.port + 1}'
+            threading.Thread(target=lab_server.serve_forever, daemon=True).start()
+        except OSError:
+            print(f'RAQEEB test platform not started: port {a.port + 1} is in use', flush=True)
     with make_server('127.0.0.1', a.port, serve, server_class=Threaded) as server:
         print('RAQEEB ' + VERSION + ' ' + ORIGIN, flush=True)
         server.serve_forever()
