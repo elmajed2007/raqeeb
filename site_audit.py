@@ -6,10 +6,16 @@ Cookies handed over by Raqeeb's own browser (the logged-in session) are used for
 both browsers, never written to the report, the ledger, the events or the disk.
 """
 import hashlib, ipaddress, time
+
+from settings import ConfigError
 from urllib.parse import urlsplit, urlunsplit
 
 from core import PolicyGate
-from engine import STEP_TIMEOUT_MS, _launch
+from engine import _launch
+
+# A6-002: Raqeeb's own defaults, not a published standard (see docs/ADR-002). Near them the two browsers can
+# disagree; that is reported as «يحتاج مراجعة», never as a defect.
+DOM_READY_MS, LOAD_MS = 3000, 6000
 
 # id, Arabic label, fields: (field id, Arabic name, rule shown as "expected")
 SITE_CASES = [
@@ -28,7 +34,8 @@ SITE_CASES = [
         ('https', 'اتصال مشفّر HTTPS', 'نعم (إلا على الجهاز المحلي)'), ('mixed_content', 'محتوى غير مشفّر داخل صفحة مشفّرة', '0'),
         ('nosniff', 'ترويسة X-Content-Type-Options', 'موجودة'), ('frame_protection', 'حماية من التضمين (X-Frame-Options أو CSP)', 'موجودة')]},
     {'id': 'speed', 'label': 'سرعة التحميل', 'fields': [
-        ('dom_ready_ms', 'جاهزية الصفحة (ملّي ثانية)', '3000 أو أقل'), ('load_ms', 'اكتمال التحميل (ملّي ثانية)', '6000 أو أقل')]},
+        ('dom_ready_ms', 'جاهزية الصفحة (ملّي ثانية)', f'{DOM_READY_MS} أو أقل (حدّ رقيب الافتراضي)'),
+        ('load_ms', 'اكتمال التحميل (ملّي ثانية)', f'{LOAD_MS} أو أقل (حدّ رقيب الافتراضي)')]},
 ]
 SITE_IDS = tuple(c['id'] for c in SITE_CASES)
 EVIDENCE = 'page.png'
@@ -124,8 +131,8 @@ def _inspect(page, response, target_origin, problems):
                                  headers.get('x-content-type-options', '').lower() == 'nosniff'),
                      'frame_protection': ('موجودة' if ('x-frame-options' in headers or 'frame-ancestors' in csp) else 'غير موجودة',
                                           'x-frame-options' in headers or 'frame-ancestors' in csp)},
-        'speed': {'dom_ready_ms': (dom_ms, dom_ms is not None and dom_ms <= 3000),
-                  'load_ms': (load_ms, load_ms is not None and 0 < load_ms <= 6000)},
+        'speed': {'dom_ready_ms': (dom_ms, dom_ms is not None and dom_ms <= DOM_READY_MS),
+                  'load_ms': (load_ms, load_ms is not None and 0 < load_ms <= LOAD_MS)},
     }
     return {cid: {f: {'value': v, 'ok': bool(ok)} for f, (v, ok) in fields.items()} for cid, fields in obs.items()}
 
@@ -140,7 +147,9 @@ def run_site_role(pw, role, url, cookies, gate, emit, folder=None, frame=None):
         page = ctx.new_page()
         page.set_default_timeout(15000)
         problems = {'console': 0, 'exceptions': 0, 'failed': 0, 'mixed': 0}
-        page.on('console', lambda m: problems.__setitem__('console', problems['console'] + (m.type == 'error')))
+        # A6-001: a sub-resource that fails to load is a network problem, counted once there, not a script error.
+        page.on('console', lambda m: problems.__setitem__('console', problems['console'] + (
+            m.type == 'error' and not m.text.startswith('Failed to load resource'))))
         page.on('pageerror', lambda e: problems.__setitem__('exceptions', problems['exceptions'] + 1))
         page.on('requestfailed', lambda r: problems.__setitem__('failed', problems['failed'] + ('ERR_ABORTED' not in (r.failure or ''))))
         page.on('response', lambda r: problems.__setitem__('failed', problems['failed'] + (r.status >= 400)))
@@ -161,6 +170,11 @@ def run_site_role(pw, role, url, cookies, gate, emit, folder=None, frame=None):
                     pass
         emit(role, ('بصير' if role == 'examiner' else 'برهان') + ' يفتح ' + public_url(url), case='load')
         gate.run(role, 'load', {'action': 'open', 'url': public_url(url)}, act)
+        landed = origin_of(page.url)
+        if landed != target:  # A2-001: a server redirect is not seen by ctx.route; stop instead of auditing another site
+            gate.deny(role, 'load', {'action': 'open', 'url': public_url(page.url)}, 'التحويل خارج المنصة المستهدفة')
+            raise ConfigError(f'الرابط يحوّل إلى {landed}، خارج المنصة المستهدفة {target}. '
+                              f'لم يُصدر حكم. ابدأ التدقيق من رابط على {landed} إن كانت هي المنصة المقصودة.')
         if frame:
             frame(role, page.screenshot(type='jpeg', quality=60), 'open', 'load')
         out = {}

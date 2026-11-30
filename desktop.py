@@ -97,14 +97,31 @@ def qt_available():
         return False
 
 
+def app_token(data_dir, port, url):
+    """The secret shared by Raqeeb's server and its windows (a window may hand its browser session to an audit).
+    A second launch reuses the running server (start_server), so it must reuse that server's token too (A2-002):
+    the token lives in a 600 file beside the reports and is replaced whenever a new server starts."""
+    path = Path(data_dir) / f'app-token-{port}'
+    if serving(url) and path.is_file():
+        return path.read_text().strip()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    token = secrets.token_urlsafe(32)
+    tmp = path.with_suffix('.tmp')
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as fh:
+        fh.write(token)
+    os.replace(tmp, path)
+    return token
+
+
 def main():
     import settings
     settings.migrate_env_file(CONFIG / 'env')  # 0.5 kept keys there; they now live in the keyring
     env = {**os.environ, **load_env(CONFIG / 'env')}
     env.setdefault('RAQEEB_REPORTS', str(DATA / 'reports'))
-    # A secret shared only by this launch's server and window: the window may hand its browser session to an audit.
-    env['RAQEEB_APP_TOKEN'] = os.environ['RAQEEB_APP_TOKEN'] = secrets.token_urlsafe(32)
-    server, url = start_server(env, int(env.get('RAQEEB_PORT', '8765')))
+    port = int(env.get('RAQEEB_PORT', '8765'))
+    env['RAQEEB_APP_TOKEN'] = os.environ['RAQEEB_APP_TOKEN'] = app_token(DATA, port, f'http://127.0.0.1:{port}/')
+    server, url = start_server(env, port)
 
     def on_signal(signum, frame):  # logout / kill: stop the server, then leave
         stop(server)

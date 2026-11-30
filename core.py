@@ -141,6 +141,12 @@ class PolicyGate:
                             'decision': 'deny' if reason else 'allow', **({'reason': reason} if reason else {})})
         return reason
 
+    def deny(self, actor, case_id, step, reason):
+        """Record a step the policy refused after the fact (e.g. a redirect that left the target platform)."""
+        self.seq += 1
+        self.ledger.append({'act': f'ACT-{actor[0].upper()}{self.seq:04d}', 'actor': actor, 'case': case_id,
+                            'step': dict(step), 'at': now(), 'decision': 'deny', 'reason': reason})
+
     def run(self, actor, case_id, step, execute):
         self.seq += 1
         entry = {'act': f'ACT-{actor[0].upper()}{self.seq:04d}', 'actor': actor, 'case': case_id,
@@ -211,7 +217,7 @@ def validate_site_cases(cases):
     from site_audit import SITE_CASES, EVIDENCE
     if not isinstance(cases, list) or [c.get('id') if isinstance(c, dict) else None for c in cases] != [c['id'] for c in SITE_CASES]:
         raise ValueError('link audit cases are missing, duplicated or out of order')
-    for c, spec in zip(cases, SITE_CASES):
+    for c, spec in zip(cases, SITE_CASES, strict=True):
         if set(c) != {'id', 'label', 'examiner', 'reviewer', 'evidence', 'sha256'} or c['evidence'] != EVIDENCE:
             raise ValueError(f"case {c['id']}: unexpected fields")
         if not isinstance(c['sha256'], str) or not re.fullmatch(r'[0-9a-f]{64}', c['sha256']):
@@ -229,7 +235,7 @@ def judge_site(cases, folder):
     they disagree, or the evidence does not verify -> review."""
     from site_audit import SITE_CASES
     out = []
-    for c, spec in zip(cases, SITE_CASES):
+    for c, spec in zip(cases, SITE_CASES, strict=True):
         img = folder / c['evidence']
         valid = img.is_file() and hashlib.sha256(img.read_bytes()).hexdigest() == c['sha256']
         rows, status = [], 'pass'

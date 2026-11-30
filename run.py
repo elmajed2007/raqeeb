@@ -37,6 +37,9 @@ def execute(rid, mode, url=None, cookies=None):
 
         if mode == 'url':  # read-only audit of the link the user opened; cookies live only in this call
             from site_audit import execute_site, public_url
+            from settings import effective
+            if effective()['engine'] == 'browser-use':
+                emit('examiner', 'تنبيه: محرك الذكاء الاصطناعي المختار لا يُستخدم في تدقيق الروابط في هذا الإصدار؛ الفحوص حتمية')
             cases = execute_site(url, cookies, folder, emit, ledger, frame)
             cookies = None
             emit('reviewer', 'مطابقة نتيجتي الفحص في المتصفحين مع القواعد وبصمة الدليل')
@@ -65,8 +68,8 @@ def execute(rid, mode, url=None, cookies=None):
             RUNS[rid].update(state='done', result=result)
     except Exception as e:
         from settings import ConfigError
-        emit('error', ('تعذّر بدء التشغيل: ' + str(e)) if isinstance(e, ConfigError) else
-             'تعذّر إكمال التشغيل: ' + type(e).__name__)
+        emit('error', (('توقّف التدقيق: ' if mode == 'url' else 'تعذّر بدء التشغيل: ') + str(e))
+             if isinstance(e, ConfigError) else 'تعذّر إكمال التشغيل: ' + type(e).__name__)
     finally:
         with LOCK:
             if RUNS[rid]['state'] == 'running':
@@ -166,8 +169,10 @@ def serve(env, start):
                 url = validate_url(req.get('url'), ORIGIN)
                 cookies = req.get('cookies')
                 if cookies is not None:  # only Raqeeb's own window, with its launch token, may hand over a session
-                    if not APP_TOKEN or env.get('HTTP_X_RAQEEB_APP') != APP_TOKEN:
-                        return js({'error': 'جلسة الدخول تُمرَّر من مستعرض رقيب فقط'}, '403 Forbidden')
+                    sent = env.get('HTTP_X_RAQEEB_APP')
+                    if not APP_TOKEN or sent != APP_TOKEN:
+                        return js({'error': 'نافذة رقيب هذه لا تطابق خادم رقيب العامل؛ أغلق كل نوافذ رقيب وافتحه من جديد'
+                                   if sent else 'جلسة الدخول تُمرَّر من مستعرض رقيب فقط'}, '403 Forbidden')
                     if not isinstance(cookies, list):
                         raise ValueError('صيغة غير صالحة')
             except (ValueError, AttributeError) as e:

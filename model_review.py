@@ -31,8 +31,10 @@ def http(url, headers, payload):
 def minimized(path):
     """Only a report whose signature verifies is summarised; its verdict is re-judged from its own observations."""
     body, review = load_verified(path)
-    if body.get('type')=='site':  # 0.8: link audits are judged by rules only; the two-model review covers the built-in platform
-        raise ValueError('المراجعة بالنموذجين متاحة لتقارير المنصة المدمجة فقط في هذا الإصدار')
+    if body.get('type')=='site':  # A5-002: link audits — per check, whether both browsers met its rule
+        return [{'case':v['id'],'result':STATES[v['status']],
+                 'observation':'meets_rule' if v['status']=='pass' else 'breaks_rule' if v['status']=='fail' else 'browsers_disagree'}
+                for v in review]
     rows=[]
     for v in review:
         if v['id']=='sum':
@@ -43,7 +45,7 @@ def minimized(path):
         rows.append({'case':v['id'],'result':STATES[v['status']],'observation':score})
     return rows
 
-def parse_answer(s):
+def parse_answer(s,ids=IDS):
     s=s.strip()
     m=re.fullmatch(r'```[A-Za-z0-9_-]*\s*\n?(.*?)\n?\s*```',s,re.S)  # A1-004: any fence, any language tag
     d=json.loads(m.group(1) if m else s)
@@ -51,18 +53,21 @@ def parse_answer(s):
         raise ValueError('invalid review format')
     out={}
     for e in d['cases']:
-        if not isinstance(e,dict) or set(e)!={'id','verdict'} or e['id'] not in IDS or e['id'] in out or e['verdict'] not in ('pass','fail','needs_review'):
+        if not isinstance(e,dict) or set(e)!={'id','verdict'} or e['id'] not in ids or e['id'] in out or e['verdict'] not in ('pass','fail','needs_review'):
             raise ValueError('invalid case review')
         out[e['id']]=e['verdict']
-    if set(out)!=set(IDS):
+    if set(out)!=set(ids):
         raise ValueError('incomplete review')
     return out
 
 def assess(rows,config,transport=http):
-    spec=('Review these synthetic functional QA observations. The allowed case IDs are '+', '.join(IDS)+'. '
-          'The sum is expected to be '+oracle()['sum']['total']+'. Keep needs_review when evidence was unverified. '
+    ids=tuple(r['case'] for r in rows)
+    site=ids!=tuple(IDS)
+    spec=('Review these '+('read-only web page checks (each row: did both independent browsers meet the rule)' if site
+          else 'synthetic functional QA observations')+'. The allowed case IDs are '+', '.join(ids)+'. '
+          +('' if site else 'The sum is expected to be '+oracle()['sum']['total']+'. ')+'Keep needs_review when evidence was unverified. '
           'Return JSON only with exactly {"cases":[{"id":"create","verdict":"pass"}]} using one entry for each of the '
-          +str(len(IDS))+' cases and only pass, fail, or needs_review. No prose or additional keys.')
+          +str(len(ids))+' cases and only pass, fail, or needs_review. No prose or additional keys.')
     data=json.dumps(rows,ensure_ascii=True)
     verdicts={}
     for provider in ('openai','claude'):
@@ -82,7 +87,7 @@ def assess(rows,config,transport=http):
                 if response.get('stop_reason')!='end_turn':
                     raise ValueError('incomplete provider response')
                 raw=''.join(c.get('text','') for c in response.get('content',[]) if c.get('type')=='text')
-            verdicts[provider]={'state':'reviewed','verdicts':parse_answer(raw)}
+            verdicts[provider]={'state':'reviewed','verdicts':parse_answer(raw,ids)}
         except HTTPError as e:
             verdicts[provider]={'state':'unavailable','error':'HTTP '+str(e.code)}
         except (OSError,ValueError,TypeError,KeyError,AttributeError):  # OSError covers URLError, resets, timeouts

@@ -97,7 +97,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,s
 .timeline .done button{border-color:rgba(34,211,238,.35)}
 .timeline .now button{background:var(--inspector-900);border-color:var(--inspector-500);box-shadow:0 0 14px rgba(34,211,238,.3);opacity:1}
 .timeline .now.hot button{background:var(--auditor-500);border-color:var(--auditor-500);color:#1a0b02}.timeline .now.hot button i{color:#1a0b02}
-.timeline button:disabled{opacity:.4}.timeline .now button:disabled{opacity:1}
+.timeline button:disabled{opacity:.4}.timeline .na button{border-style:dashed;text-decoration:line-through}.timeline .now button:disabled{opacity:1}
 .duo{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
 .dc{display:grid;grid-template-columns:56px 1fr;column-gap:12px;align-items:center;background:var(--bg-800);border:1px solid var(--line-500);border-inline-start:4px solid var(--inspector-500);border-radius:12px;padding:12px 16px}
 .dc.u{border-inline-start-color:var(--auditor-500)}.dc h3{margin:0;font:700 16px var(--fs);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}

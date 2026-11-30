@@ -12,9 +12,10 @@ function personas(actor){
 const tl=$('#timeline');
 Room.STAGES.forEach((s,i)=>{const li=el('li'),b=el('button');b.type='button';b.disabled=true;
  b.append(el('i',String(i+1).padStart(2,'0')),el('span',s.ar));b.addEventListener('click',()=>{Room.choose(i);});li.append(b);tl.append(li);});
-function stage(d,hot){
- [...tl.children].forEach((li,i)=>{const b=li.firstChild,done=d.done?true:i<d.idx,now=i===d.idx;
-  li.className=(done?'done ':'')+(now?'now ':'')+(now&&hot?'hot':'');
+function stage(d,hot,site){
+ [...tl.children].forEach((li,i)=>{const b=li.firstChild,na=site&&Room.STAGES[i].k==='entry',done=d.done?true:i<d.idx,now=i===d.idx;
+  li.className=(done?'done ':'')+(now?'now ':'')+(now&&hot?'hot':'')+(na?' na':'');
+  b.title=na?'لا تنطبق: تدقيق الرابط قراءة فقط':'';
   b.disabled=!(d.done&&done);if(now)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');});
 }
 Room.init(stage);
@@ -94,7 +95,7 @@ async function loadSettings(){
 function renderConfig(s){
  const k=s.keys[s.examiner.provider]||{},ai=s.engine==='browser-use',saved=Object.values(s.keys).filter(x=>x.saved).length;
  const chips=[
-  ['set-engine','الفاحص (بصير)',ai?'نموذج ذكاء اصطناعي':'حتمي · Playwright',ai],
+  ['set-engine','الفاحص (بصير)',ai?'نموذج ذكاء اصطناعي · الروابط حتمية':'حتمي · Playwright',ai],
   ['set-model','النموذج',ai?(NAMES[s.examiner.provider]+(s.examiner.model?' · '+s.examiner.model:' · لم يُحدَّد')):'غير مستخدم',ai&&!s.examiner.model],
   ['set-keys','المفاتيح',saved?saved+' محفوظ':'لا مفاتيح',ai&&!k.saved],
   ['set-browser','المتصفح',s.show_examiner_window?'نافذة ظاهرة + بث حي':'بث حي داخل الغرفة'],

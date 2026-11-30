@@ -16,7 +16,7 @@ from PySide6.QtCore import QStandardPaths, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QIcon, QKeySequence
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QApplication, QLineEdit, QMainWindow, QPushButton, QTabWidget, QToolBar, QVBoxLayout, QWidget, QLabel
+from PySide6.QtWidgets import QSizePolicy, QApplication, QLineEdit, QMainWindow, QPushButton, QTabWidget, QToolBar, QVBoxLayout, QWidget, QLabel
 
 ROOT = Path(__file__).resolve().parent
 
@@ -54,6 +54,30 @@ class Window(QMainWindow):
             self.view.load(QUrl(url))
 
 
+class BrowsePage(QWebEnginePage):
+    def createWindow(self, kind):  # A5-001: target=_blank and window.open open here, in the same tab
+        return self
+
+
+STYLE = '''
+QMainWindow,QTabWidget{background:#07111f}
+QTabBar{background:#07111f}
+QTabWidget::pane{border:0;background:#07111f}
+QTabBar::tab{background:#0b1a2c;color:#8aa4bb;padding:8px 18px;border:1px solid #1d3a55;border-bottom:0;
+  border-top-left-radius:8px;border-top-right-radius:8px;font-weight:600;margin-left:4px}
+QTabBar::tab:selected{background:#10243a;color:#e6f1fa;border-color:#22d3ee}
+QToolBar{background:#0b1a2c;border:0;border-bottom:1px solid #1d3a55;padding:6px;spacing:6px}
+QToolButton{color:#e6f1fa;background:#10243a;border:1px solid #1d3a55;border-radius:8px;padding:4px 10px;font-size:15px}
+QToolButton:hover{border-color:#22d3ee}
+QLineEdit{background:#07111f;color:#e6f1fa;border:1px solid #1d3a55;border-radius:8px;padding:6px 10px;
+  font-family:"JetBrains Mono",monospace;selection-background-color:#06424f}
+QLineEdit:focus{border-color:#22d3ee}
+QPushButton#audit{background:#22d3ee;color:#032029;font-weight:700;padding:7px 16px;border-radius:8px;border:0}
+QPushButton#audit:hover{background:#5ee6f7}
+QLabel#note{background:#0b1a2c;color:#8aa4bb;padding:4px 12px;border-bottom:1px solid #1d3a55}
+'''
+
+
 class Browser(QWidget):
     """Raqeeb's own browser tab. Any site may open here; it cannot reach the dashboard's storage or API token."""
 
@@ -61,7 +85,7 @@ class Browser(QWidget):
         super().__init__(parent)
         self.origin, self.on_audit, self.cookies = origin, on_audit, {}
         self.view = QWebEngineView(self)
-        self.view.setPage(QWebEnginePage(profile, self.view))
+        self.view.setPage(BrowsePage(profile, self.view))
         bar = QToolBar(self)
         for text, slot in (('→', self.view.back), ('←', self.view.forward), ('⟳', self.view.reload)):
             bar.addAction(text, slot)
@@ -71,15 +95,18 @@ class Browser(QWidget):
         self.address.returnPressed.connect(self.go)
         bar.addWidget(self.address)
         self.audit = QPushButton('دقّق هذه الصفحة', self)
-        self.audit.setStyleSheet('QPushButton{background:#22d3ee;color:#032029;font-weight:600;padding:6px 14px;border-radius:8px}')
+        self.audit.setObjectName('audit')
         self.audit.clicked.connect(self.start_audit)
         bar.addWidget(self.audit)
-        self.note = QLabel('', self)
+        self.note = QLabel(NOTE, self)  # A2-003: say what is kept before anyone presses the button
+        self.note.setObjectName('note')
+        self.note.setWordWrap(True)
+        self.note.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(bar)
         layout.addWidget(self.note)
-        layout.addWidget(self.view)
+        layout.addWidget(self.view, 1)  # the page takes the room; the note stays one line high
         self.view.urlChanged.connect(lambda u: self.address.setText(u.toString()))
         store = profile.cookieStore()  # track the session so it can be handed to an audit run
         store.cookieAdded.connect(self._add)
@@ -109,12 +136,17 @@ class Browser(QWidget):
             return
         host = urlsplit(url).hostname or ''
         jar = [c for c in self.cookies.values() if host == c['domain'].lstrip('.') or host.endswith('.' + c['domain'].lstrip('.'))]
-        self.note.setText(self.on_audit(url, jar))
+        self.note.setText(self.on_audit(url, jar or None))  # no session -> nothing to hand over, no token needed
+
+
+NOTE = ('التدقيق قراءة فقط. تُستخدم جلسة دخولك لهذا التدقيق فقط ولا تُحفظ؛ '
+        'وتُحفظ لقطة الصفحة دليلًا مع التقرير في مجلد تقارير رقيب.')
 
 
 def start_run(origin, url, cookies):
     """POST /api/run?mode=url as Raqeeb's own window: same-origin header plus the launch token. Returns (id, error)."""
-    req = Request(origin + '/api/run?mode=url', method='POST', data=json.dumps({'url': url, 'cookies': cookies}).encode(),
+    body = {'url': url, **({'cookies': cookies} if cookies else {})}
+    req = Request(origin + '/api/run?mode=url', method='POST', data=json.dumps(body).encode(),
                   headers={'Content-Type': 'application/json', 'Origin': origin,
                            'X-Raqeeb-App': os.environ.get('RAQEEB_APP_TOKEN', '')})
     try:
@@ -161,9 +193,15 @@ def run(url, data_dir, on_exit):
     browse.setCachePath(str(Path(data_dir) / 'browse-cache'))
     browse.setHttpAcceptLanguage('ar,en')
 
+    def save_browse(item):  # A5-001: files the audited site offers go to ~/Downloads under their own name
+        item.setDownloadDirectory(str(downloads))
+        item.accept()
+    browse.downloadRequested.connect(save_browse)
+
     win = Window(profile, origin, url)
     room = win.takeCentralWidget()
     tabs = QTabWidget(win)
+    win.setStyleSheet(STYLE)
     tabs.addTab(room, 'غرفة العمليات')
 
     def on_audit(target, cookies):

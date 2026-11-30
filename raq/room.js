@@ -56,13 +56,13 @@ function browser(who) {
 }
 function progress(actor) {
   const done = recorded(actor), live = S.view.live || {};
-  return plan().map((c, i) => row(`TC-0${i + 1}`, c.label,
+  return plan().map((c, i) => row(code(i), c.label,
     done.includes(c.id) ? tag('سُجّلت الملاحظة', actor === 'reviewer' ? 'u' : 'b') + ic('p')
       : live.actor === actor && live.case === c.id ? ic('w') : ic(String(i + 1)))).join('');
 }
 function suite() {
   const r = S.view.result;
-  return r.review.map((x, i) => row(`TC-0${i + 1}`, label(x.id),
+  return r.review.map((x, i) => row(code(i), label(x.id),
     (x.status === 'fail' ? tag('تكرّر عند الطرفين', 'u') + ic('n') : x.status === 'review' ? tag('اختلف الطرفان', 'u') + ic('r') : ic('p')),
     x.status === 'pass' ? '' : 'f')).join('');
 }
@@ -84,7 +84,8 @@ function defectCard() {
 }
 
 /* ---------------------------------------------------------------- panels */
-const planRows = () => plan().map((c, i) => row(`TC-0${i + 1}`, c.label, tag('بصير يُنفّذ', 'b') + tag('برهان يتحقق', 'u'))).join('');
+const code = i => (site() ? 'CHK-0' : 'TC-0') + (i + 1);
+const planRows = () => plan().map((c, i) => row(code(i), c.label, tag('بصير يُنفّذ', 'b') + tag('برهان يتحقق', 'u'))).join('');
 function panel(d) {
   const n = plan().length;
   if (d.idle) return head('جاهز', 'READY', n ? n + ' سيناريوهات' : '') + `<div class="list">${planRows()}</div>`;
@@ -97,6 +98,7 @@ function panel(d) {
     return head('برهان · المراجع', 'INDEPENDENT RECHECK', 'متصفح B') + `<div class="split live">${browser('reviewer')}<div class="list sm">${progress('reviewer')}</div></div>`;
   if (!d.done) return head('مطابقة الملاحظات', 'MATCHING', '') + '<div class="wait">برهان يطابق ملاحظتي الطرفين مع المرجع الحتمي وبصمات الأدلة…</div>';
   // after the run every stage is replayed from the signed report itself
+  if (k === 'entry' && site()) return head(STAGES[d.idx].ar, STAGES[d.idx].en, 'لا تنطبق') + '<div class="wait">تدقيق الرابط قراءة فقط: لا إدخال بيانات ولا نقر ولا إرسال.</div>';
   if (['browse', 'entry', 'test', 'recheck'].includes(k)) {
     const who = k === 'recheck' ? 'reviewer' : 'examiner', acts = r.ledger.filter(l => l.actor === who);
     const list = (k === 'entry' ? acts.filter(a => a.step.action === 'fill') : k === 'test' ? acts.filter(a => a.step.action !== 'fill') : acts).slice(0, 12);
@@ -106,7 +108,7 @@ function panel(d) {
   }
   if (k === 'detect') {
     const fails = r.review.filter(x => x.status === 'fail').length, passes = r.review.filter(x => x.status === 'pass').length;
-    return head(site() ? 'نتائج الفحوص' : 'نتائج السيناريوهات', 'SCENARIO TEST SUITE', `نجح ${passes} · فشل ${fails}`) + `<div class="split"><div class="list">${suite()}</div>${defectCard()}</div>`;
+    return head(site() ? 'نتائج الفحوص' : 'نتائج السيناريوهات', site() ? 'LINK CHECKS' : 'SCENARIO TEST SUITE', `نجح ${passes} · فشل ${fails}`) + `<div class="split"><div class="list">${suite()}</div>${defectCard()}</div>`;
   }
   if (k === 'evidence') {
     const ok = r.review.filter(x => x.evidence_valid).length;
@@ -129,11 +131,13 @@ function stats() {
   let L;
   if (v && v.state === 'done') {
     const r = v.result, de = r.review.filter(x => x.status === 'fail').length;
-    L = [['السيناريوهات', 'SCENARIOS', `${n}/${n}`], ['الإجراءات', 'ACTIONS', r.ledger.length], ['الحقول المرصودة', 'FIELDS', r.review.reduce((a, x) => a + x.fields.length, 0)],
-      ['العيوب', 'DEFECTS', de, de > 0], ['الأدلة الموثّقة', 'EVIDENCE', `${r.review.filter(x => x.evidence_valid).length}/${n}`]];
+    // A4-003: count evidence images, not the checks that share one image
+    const imgs = new Map(r.cases.map((c, i) => [c.sha256, r.review[i].evidence_valid]));
+    L = [[site() ? 'الفحوص' : 'السيناريوهات', site() ? 'CHECKS' : 'SCENARIOS', `${n}/${n}`], ['الإجراءات', 'ACTIONS', r.ledger.length], ['الحقول المرصودة', 'FIELDS', r.review.reduce((a, x) => a + x.fields.length, 0)],
+      ['العيوب', 'DEFECTS', de, de > 0], [site() ? 'صور الأدلة' : 'الأدلة الموثّقة', 'EVIDENCE', `${[...imgs.values()].filter(Boolean).length}/${imgs.size}`]];
   } else {
     const obs = v ? recorded('examiner') : [];
-    L = [['السيناريوهات', 'SCENARIOS', `${obs.length}/${n || '—'}`], ['الإجراءات', 'ACTIONS', v && v.live ? v.live.seq : 0],
+    L = [[site() ? 'الفحوص' : 'السيناريوهات', site() ? 'CHECKS' : 'SCENARIOS', `${obs.length}/${n || '—'}`], ['الإجراءات', 'ACTIONS', v && v.live ? v.live.seq : 0],
       ['الحقول المرصودة', 'FIELDS', plan().filter(c => obs.includes(c.id)).reduce((a, c) => a + c.fields.length, 0)], ['العيوب', 'DEFECTS', '—'], ['الأدلة', 'EVIDENCE', obs.length]];
   }
   $('stats').innerHTML = L.map(x => `<div class="stat${x[3] ? ' o' : ''}"><label>${x[0]}</label><small>${x[1]}</small><b>${esc(x[2])}</b></div>`).join('');
@@ -201,7 +205,7 @@ function render() {
   beam(d.idle || d.error ? null : ['browse', 'entry', 'test'].includes(st.k) ? 'b' : ['recheck', 'detect', 'evidence'].includes(st.k) ? 'u' : null);
   clock();
   const sk = d.idx + '|' + !!d.done + '|' + !!d.error;
-  if (S.onStage && sk !== S.stage) { S.stage = sk; S.onStage(d, color === 'o'); }
+  if (S.onStage && sk + site() !== S.stage) { S.stage = sk + site(); S.onStage(d, color === 'o', site()); }
 }
 
 window.Room = {
