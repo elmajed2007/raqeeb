@@ -35,7 +35,7 @@ class OwnWindow(unittest.TestCase):
             for _ in range(150):
                 try:
                     pages = [t for t in json.load(urlopen(f'http://127.0.0.1:{dbg}/json', timeout=.5)) if t['type'] == 'page']
-                    if pages and pages[0]['title']:
+                    if pages and 'رقيب' in pages[0]['title']:  # the title is the URL until the page loads
                         break
                 except OSError:
                     pass
