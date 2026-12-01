@@ -7,6 +7,8 @@ and `observe` (what to read there and the reference value: text, count, or a sum
 - BASEER (browser A) signs in, performs every case's steps, then reads the verify pages.
 - BURHAN (browser B) signs in with the same account in a separate browser and only reads the verify pages: he never
   repeats the data entry, he checks its effect independently.
+- With a `reviewer` block (0.10, ADR-004) BURHAN reads the listed fields through the platform's API instead
+  (Odoo XML-RPC, read-only): what was stored, not what the page shows. Other fields he still reads in browser B.
 - Writing is allowed only for this run, after the user confirmed it (ADR-003); the gate refuses fill/click otherwise.
 - The password is typed into the login form and nowhere else: the ledger shows "••••".
 """
@@ -14,8 +16,9 @@ import hashlib, json, os, re, time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from core import PolicyGate, normalize_number
-from engine import _launch
+from browsers import launch
+from gate import PolicyGate
+from verdict import SHA256, case_result, case_status, evidence_ok, field_status, normalize_number, same
 from settings import ConfigError, config_dir, site_login
 
 ROOT = Path(__file__).resolve().parent
@@ -55,6 +58,19 @@ def _check(p, pid):
             fields.add(o['field'])
         if not fields:
             raise ValueError(f"{pid}/{c['id']}: لا شيء يُرصد")
+    rv = p.get('reviewer')
+    if rv is not None:
+        from odoo_rpc import Channel, check_spec
+        if not isinstance(rv, dict) or rv.get('channel') != Channel.name or set(rv) - {'channel', 'db', 'reads'}:
+            raise ValueError(f'{pid}: reviewer يقبل channel = "{Channel.name}" مع db و reads')
+        if not isinstance(rv.get('db'), str) or not rv['db'] or not isinstance(rv.get('reads'), dict):
+            raise ValueError(f'{pid}: reviewer يحتاج db و reads')
+        observed = {c['id']: {o['field'] for o in c['observe']} for c in p['cases']}
+        for cid, reads in rv['reads'].items():
+            if cid not in observed or not isinstance(reads, dict) or set(reads) - observed[cid]:
+                raise ValueError(f'{pid}: reviewer.reads/{cid} لا يطابق حالات الملف وحقولها')
+            for field, spec in reads.items():
+                check_spec(spec, f'{pid}/{cid}/{field}')
     return p
 
 
@@ -76,8 +92,14 @@ def writes(p):
     return any(s['action'] != 'goto' for c in p['cases'] for s in c.get('steps', []))
 
 
+def channel_of(p, cid, field):
+    rv = p.get('reviewer')
+    return rv['channel'] if rv and field in rv['reads'].get(cid, {}) else 'ui'
+
+
 def public(pid, p):
-    return {'id': pid, 'name': p['name'], 'origin': p['origin'], 'writes': writes(p), 'cases': len(p['cases'])}
+    return {'id': pid, 'name': p['name'], 'origin': p['origin'], 'writes': writes(p), 'cases': len(p['cases']),
+            'reviewer_channel': p['reviewer']['channel'] if p.get('reviewer') else 'ui'}
 
 
 def plan(p):
@@ -143,7 +165,7 @@ def _observe(page, observe, run=''):
 
 def _role(pw, role, p, user, password, gate, emit, run, folder=None, frame=None, write=False):
     origin = p['origin']
-    browser = _launch(pw, role)
+    browser = launch(pw, role)
     try:
         ctx = browser.new_context(locale='ar-SA', viewport={'width': 1280, 'height': 800})
         ctx.route('**/*', lambda r: r.abort() if (r.request.is_navigation_request() and r.request.frame.parent_frame is None
@@ -167,11 +189,14 @@ def _role(pw, role, p, user, password, gate, emit, run, folder=None, frame=None,
                     if frame:
                         frame(role, page.screenshot(type='jpeg', quality=60), s['action'], c['id'])
         for c in p['cases']:  # then both read the effect on the verify pages
+            ui = [o for o in c['observe'] if role == 'examiner' or channel_of(p, c['id'], o['field']) == 'ui']
+            if not ui:
+                continue  # BURHAN reads every field of this case through the platform's API
             for s in c['verify']:
                 gate.run(role, c['id'], dict(s), act)
             if frame:
                 frame(role, page.screenshot(type='jpeg', quality=60), 'goto', c['id'])
-            out[c['id']] = {'obs': _observe(page, c['observe'], run)}
+            out[c['id']] = {'obs': _observe(page, ui, run)}
             if folder is not None:
                 img = folder / (c['id'] + '.png')
                 page.screenshot(path=img, full_page=True)
@@ -184,20 +209,95 @@ def _role(pw, role, p, user, password, gate, emit, run, folder=None, frame=None,
         browser.close()
 
 
-def execute_platform(pid, p, run, folder, emit, ledger, frame=None, confirmed=False):
+def _rpc_reads(p, user, password, gate, emit, run):
+    from odoo_rpc import Channel
+    rv = p['reviewer']
+    ch = Channel(p['origin'], rv['db'], user, password, gate)
+    emit('reviewer', f'برهان يقرأ البيانات المخزّنة عبر واجهة RPC للقراءة فقط (قاعدة {rv["db"]})', case='signin')
+    try:
+        ch.login()
+        out = {}
+        for c in p['cases']:
+            reads = rv['reads'].get(c['id'], {})
+            out[c['id']] = {f: ch.read(c['id'], spec, run) for f, spec in reads.items()}
+            if reads:
+                emit('reviewer', 'قُرئت البيانات المخزّنة: ' + c['label'], case=c['id'])
+        return out
+    finally:
+        ch.close()
+
+
+def execute_platform(pid, p, run, folder, emit, ledger, frame=None, confirmed=False, secrets=None):
     from playwright.sync_api import sync_playwright
     w = writes(p)
     if w and not confirmed:
         raise ConfigError('هذه المنصة يُدخل فيها رقيب بيانات؛ أكّد الكتابة قبل التشغيل')
     user, password = site_login(p['origin'])
+    if secrets is not None:
+        secrets.append(password)  # redacted from any error text that reaches the disk or the screen
     examiner_gate = PolicyGate(ledger, origin=p['origin'], write=w)
     reviewer_gate = PolicyGate(ledger, origin=p['origin'], write=False)  # BURHAN only reads
+    needs_browser_b = any(channel_of(p, c['id'], o['field']) == 'ui' for c in p['cases'] for o in c['observe'])
     with sync_playwright() as pw:
         ex = _role(pw, 'examiner', p, user, password, examiner_gate, emit, run, folder, frame, write=w)
-        emit('reviewer', 'برهان يتحقق من الأثر مستقلًّا في متصفح B دون أن يكرر الإدخال')
-        rv = _role(pw, 'reviewer', p, user, password, reviewer_gate, emit, run, frame=frame)
+        rpc = _rpc_reads(p, user, password, reviewer_gate, emit, run) if p.get('reviewer') else {}
+        rv = {}
+        if needs_browser_b:
+            emit('reviewer', 'برهان يتحقق من الأثر مستقلًّا في متصفح B دون أن يكرر الإدخال')
+            rv = _role(pw, 'reviewer', p, user, password, reviewer_gate, emit, run, frame=frame)
     password = None
-    return [{'id': c['id'], 'label': c['label'], 'examiner': ex[c['id']]['obs'], 'reviewer': rv[c['id']]['obs'],
-             'expected': {o['field']: str(o['expected']) for o in c['observe']},
-             'names': {o['field']: o.get('name', o['field']) for o in c['observe']},
-             'evidence': c['id'] + '.png', 'sha256': ex[c['id']]['sha256']} for c in p['cases']]
+    out = []
+    for c in p['cases']:
+        seen = {**rv.get(c['id'], {}).get('obs', {}), **rpc.get(c['id'], {})}
+        out.append({'id': c['id'], 'label': c['label'], 'examiner': ex[c['id']]['obs'],
+                    'reviewer': {o['field']: seen.get(o['field']) for o in c['observe']},
+                    'expected': {o['field']: str(o['expected']) for o in c['observe']},
+                    'names': {o['field']: o.get('name', o['field']) for o in c['observe']},
+                    'channels': {o['field']: channel_of(p, c['id'], o['field']) for o in c['observe']},
+                    'evidence': c['id'] + '.png', 'sha256': ex[c['id']]['sha256']})
+    return out
+
+
+# ---------------------------------------------------------------- report schema and judge
+CASE_KEYS = {'id', 'label', 'examiner', 'reviewer', 'expected', 'names', 'evidence', 'sha256'}
+CHANNELS = {'ui', 'odoo-rpc'}
+
+
+def validate(cases):
+    if not isinstance(cases, list) or not cases:
+        raise ValueError('platform cases are missing')
+    seen = set()
+    for c in cases:
+        # 0.9 reports have no `channels` (every reading was a page); 0.10 reports name each field's channel
+        if not isinstance(c, dict) or set(c) not in (CASE_KEYS, CASE_KEYS | {'channels'}):
+            raise ValueError('platform case: unexpected fields')
+        if c['id'] in seen or not re.fullmatch(r'[a-z][a-z0-9_]{0,40}', str(c['id'])) or c['evidence'] != c['id'] + '.png':
+            raise ValueError(f"platform case {c.get('id')}: bad id or evidence")
+        seen.add(c['id'])
+        if not isinstance(c['sha256'], str) or not SHA256.fullmatch(c['sha256']):
+            raise ValueError(f"case {c['id']}: sha256 must be 64 hex characters")
+        fields = set(c['expected'])
+        if not fields or set(c['names']) != fields or any(not isinstance(c[s], dict) or set(c[s]) != fields
+                                                          for s in ('examiner', 'reviewer')):
+            raise ValueError(f"case {c['id']}: observations must cover {sorted(fields)}")
+        if 'channels' in c and (not isinstance(c['channels'], dict) or set(c['channels']) != fields
+                                or set(c['channels'].values()) - CHANNELS):
+            raise ValueError(f"case {c['id']}: channels must name a known channel for every field")
+
+
+def judge(cases, folder):
+    """verdict.field_status per field; a field BURHAN read through the platform's API counts as an independent channel."""
+    out = []
+    for c in cases:
+        rows, statuses = [], []
+        for f, exp in c['expected'].items():
+            ex, rv = c['examiner'][f], c['reviewer'][f]
+            channel = c.get('channels', {}).get(f, 'ui')
+            st = field_status(ex is not None and rv is not None, same(ex, rv), same(ex, exp), same(rv, exp),
+                              independent=channel != 'ui')
+            statuses.append(st)
+            rows.append({'field': f, 'name': c['names'][f], 'expected': exp, 'examiner': ex, 'reviewer': rv,
+                         'channel': channel, 'status': st})
+        valid = evidence_ok(folder, c)
+        out.append(case_result(c, case_status(statuses, valid), valid, rows))
+    return out

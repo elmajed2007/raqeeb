@@ -91,7 +91,7 @@ class Settings(Isolated):
         rid = 'd' * 32
         run.RUNS[rid] = {'state': 'running', 'events': []}
         try:
-            run.execute(rid, 'normal')
+            run.execute(rid, run.BY_NAME['normal'], {'scenario': 'normal'})
             self.assertEqual(run.RUNS[rid]['state'], 'error')
             last = run.RUNS[rid]['events'][-1]['label']
             self.assertTrue('اختر نموذج الفاحص' in last or 'browser_use' in last or 'ModuleNotFound' in last, last)

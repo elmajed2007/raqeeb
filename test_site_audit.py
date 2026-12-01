@@ -7,7 +7,8 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
-from core import IntegrityError, PolicyGate, load_verified
+from gate import PolicyGate
+from signing import IntegrityError, load_verified
 
 HERE = Path(__file__).resolve().parent
 GOOD = ('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>فواتير</title></head><body>'
@@ -218,7 +219,7 @@ class LinkAudit(unittest.TestCase):
 
 
 class SiteVerdict(unittest.TestCase):
-    """core.judge_site: the outcome of each check compares the two browsers' rule results, never raw values."""
+    """site_audit.judge: the outcome of each check compares the two browsers' rule results, never raw values."""
     def cases(self, ex_ok, rv_ok):  # all eight checks, every field with the same outcome
         from site_audit import SITE_CASES
         side = lambda spec, ok: {f: {'value': 'x', 'ok': ok} for f, _, _ in spec['fields']}
@@ -226,7 +227,7 @@ class SiteVerdict(unittest.TestCase):
                  'evidence': 'page.png', 'sha256': hashlib.sha256(b'img').hexdigest()} for spec in SITE_CASES]
 
     def judge(self, ex_ok, rv_ok, image=b'img'):
-        from core import judge_site, validate_site_cases
+        from site_audit import judge as judge_site, validate as validate_site_cases
         folder = Path(tempfile.mkdtemp())
         (folder / 'page.png').write_bytes(image)
         cases = self.cases(ex_ok, rv_ok)

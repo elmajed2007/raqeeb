@@ -6,9 +6,11 @@ from pathlib import Path
 TMP = Path(tempfile.mkdtemp())
 os.environ['RAQEEB_REPORTS'] = str(TMP / 'reports')
 os.environ.pop('RAQEEB_HMAC_KEY', None)
-import core, run  # noqa: E402
-from core import (CASE_IDS, IntegrityError, PolicyGate, judge, load_verified, normalize_number, oracle, overall,
-                  sign, validate_cases)
+import fixture, run  # noqa: E402
+from fixture import CASE_IDS, judge, oracle, validate as validate_cases  # noqa: E402
+from gate import PolicyGate  # noqa: E402
+from signing import IntegrityError, load_verified, sign  # noqa: E402
+from verdict import normalize_number, now, overall  # noqa: E402
 from model_review import parse_answer  # noqa: E402
 
 PNG = b'\x89PNG\r\n\x1a\nraqeeb-test'
@@ -64,7 +66,7 @@ class HTTPBoundaries(unittest.TestCase):
     def test_paths_cannot_escape(self):
         rid = 'a' * 32
         for p in ('/api/run/../run.py', f'/api/run/{rid}/../../run.py', f'/api/run/{rid}/run.py', '/run.py',
-                  '/raq/app.js', f'/api/run/{rid}/.hmac_key', '/api/run/' + 'G' * 32):
+                  '/raq/app.js', f'/api/run/{rid}/.hmac_key', f'/api/run/{rid}/.sign_key', '/api/run/' + 'G' * 32):
             self.assertEqual(call('GET', p)[0], 404, p)
 
 
@@ -76,7 +78,7 @@ class TerminalStates(unittest.TestCase):
         rid = 'b' * 32
         run.RUNS[rid] = {'state': 'running', 'events': []}
         try:
-            run.execute(rid, 'normal')
+            run.execute(rid, run.BY_NAME['normal'], {'scenario': 'normal'})
             self.assertEqual(run.RUNS[rid]['state'], 'error')
             self.assertFalse(any(r['state'] == 'running' for r in run.RUNS.values()))
         finally:
@@ -88,8 +90,8 @@ class OracleAndNormalization(unittest.TestCase):
     def test_oracle_from_rules(self):
         e = oracle()
         self.assertEqual(e['sum'], {'names': ['مبنى تجريبي', 'مستودع تجريبي'], 'count': '2', 'total': '360'})
-        self.assertEqual(e['empty'], {'validation': core.MSG_NAME, 'count': '2'})
-        self.assertEqual(e['invalid_value'], {'validation': core.MSG_VALUE, 'count': '2'})
+        self.assertEqual(e['empty'], {'validation': fixture.MSG_NAME, 'count': '2'})
+        self.assertEqual(e['invalid_value'], {'validation': fixture.MSG_VALUE, 'count': '2'})
         self.assertEqual(e['reload']['total'], '360')
 
     def test_digits(self):  # A3-001
@@ -113,11 +115,11 @@ class Gate(unittest.TestCase):
     def test_allows_scenario_steps(self):
         ledger, gate, done = [], PolicyGate([]), []
         gate.ledger = ledger
-        for c in core.SCENARIOS['cases']:
+        for c in fixture.SCENARIOS['cases']:
             for s in c['steps']:
                 gate.run('reviewer', c['id'], s, done.append)
         self.assertTrue(all(e['decision'] == 'allow' and 'ms' in e for e in ledger))
-        self.assertEqual(len(done), sum(len(c['steps']) for c in core.SCENARIOS['cases']))
+        self.assertEqual(len(done), sum(len(c['steps']) for c in fixture.SCENARIOS['cases']))
 
 
 class Verdict(unittest.TestCase):
@@ -157,7 +159,7 @@ class Verdict(unittest.TestCase):
 class Signatures(unittest.TestCase):  # A6-001 / E2 / E3
     def write(self, name, cases):
         folder = Path(os.environ['RAQEEB_REPORTS']) / name
-        body = {'run': name, 'cases': cases, 'review': judge(cases, folder), 'events': [{'at': core.now()}]}
+        body = {'run': name, 'cases': cases, 'review': judge(cases, folder), 'events': [{'at': now()}]}
         (folder / 'report.json').write_text(json.dumps(sign(body, folder.parent), ensure_ascii=False), encoding='utf-8')
         return folder / 'report.json'
 
@@ -214,6 +216,10 @@ class KeyHandling(unittest.TestCase):
         with self.assertRaises(IntegrityError):
             load_verified(folder / 'report.json')
         self.assertFalse((TMP / 'nokey' / '.hmac_key').exists())
+        (folder / 'report.json').write_text(json.dumps({'cases': [], 'integrity': {'alg': 'Ed25519', 'key': '00' * 32, 'sig': '00'}}))
+        with self.assertRaises(IntegrityError):
+            load_verified(folder / 'report.json')
+        self.assertFalse((TMP / 'nokey' / '.sign_key').exists())
 
 
 class ParseAnswer(unittest.TestCase):  # A1-004

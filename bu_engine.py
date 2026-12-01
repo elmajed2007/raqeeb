@@ -3,7 +3,7 @@
 Raqeeb launches and owns the Chromium (route allowlist, screenshots); browser-use attaches over CDP with
 allowed_domains, and every Python cell the model writes passes PolicyGate.cell before it runs (before_tool, from
 elmajed2007/browser-use branch raqeeb/before-tool-hook). The model only reports observations: the reviewer is the
-deterministic Playwright replay in engine.py, and the verdict comes from core.judge. A run the model does not
+deterministic Playwright replay in engine.py, and the verdict comes from fixture.judge. A run the model does not
 finish yields missing observations, so its cases end in 'review', never 'pass'.
 """
 import hashlib, os, shutil, socket, tempfile
@@ -11,8 +11,8 @@ from pathlib import Path
 
 os.environ.setdefault('ANONYMIZED_TELEMETRY', 'false')  # ADR-001: browser-use telemetry is on by default
 
-from core import FIELDS, SCENARIOS  # noqa: E402
-from engine import BROWSER_ENV, CHROMIUM_ARGS, headed  # noqa: E402
+from fixture import FIELDS, SCENARIOS  # noqa: E402
+from browsers import BROWSER_ENV, CHROMIUM_ARGS, headed  # noqa: E402
 
 MAX_STEPS, CASE_TIMEOUT_S = 8, 180
 LLM_OVERRIDE = None  # tests inject a scripted Pydantic AI model here; never a default paid model

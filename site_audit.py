@@ -1,6 +1,6 @@
 """Link audit (0.8): BASEER (browser A) and BURHAN (browser B) each open the same link independently and inspect it
 read-only — no clicks, no typing, no form submission — so auditing a real app cannot change its data. Every check is
-a rule with a yes/no outcome; the verdict compares the two outcomes (core.judge_site), never raw timings or counts.
+a rule with a yes/no outcome; the verdict compares the two outcomes (site_audit.judge), never raw timings or counts.
 
 Cookies handed over by Raqeeb's own browser (the logged-in session) are used for this run only: they are added to
 both browsers, never written to the report, the ledger, the events or the disk.
@@ -10,8 +10,9 @@ import hashlib, ipaddress, time
 from settings import ConfigError
 from urllib.parse import urlsplit, urlunsplit
 
-from core import PolicyGate
-from engine import _launch
+from browsers import launch
+from gate import PolicyGate
+from verdict import SHA256, case_result, case_status, evidence_ok, field_status
 
 # A6-002: Raqeeb's own defaults, not a published standard (see docs/ADR-002). Near them the two browsers can
 # disagree; that is reported as «يحتاج مراجعة», never as a defect.
@@ -139,7 +140,7 @@ def _inspect(page, response, target_origin, problems):
 
 def run_site_role(pw, role, url, cookies, gate, emit, folder=None, frame=None):
     target = origin_of(url)
-    browser = _launch(pw, role)
+    browser = launch(pw, role)
     try:
         ctx = browser.new_context(locale='ar-SA', viewport={'width': 1280, 'height': 800})
         if cookies:
@@ -216,3 +217,36 @@ def execute_site(url, cookies, folder, emit, ledger, frame=None):
 
 def plan():
     return [{'id': c['id'], 'label': c['label'], 'fields': [f for f, _, _ in c['fields']]} for c in SITE_CASES]
+
+
+# ---------------------------------------------------------------- report schema and judge (rule outcomes, not raw values)
+def validate(cases):
+    if not isinstance(cases, list) or [c.get('id') if isinstance(c, dict) else None for c in cases] != list(SITE_IDS):
+        raise ValueError('link audit cases are missing, duplicated or out of order')
+    for c, spec in zip(cases, SITE_CASES, strict=True):
+        if set(c) != {'id', 'label', 'examiner', 'reviewer', 'evidence', 'sha256'} or c['evidence'] != EVIDENCE:
+            raise ValueError(f"case {c['id']}: unexpected fields")
+        if not isinstance(c['sha256'], str) or not SHA256.fullmatch(c['sha256']):
+            raise ValueError(f"case {c['id']}: sha256 must be 64 hex characters")
+        names = {f for f, _, _ in spec['fields']}
+        for side in ('examiner', 'reviewer'):
+            obs = c[side]
+            if not isinstance(obs, dict) or set(obs) != names or any(
+                    not isinstance(v, dict) or set(v) != {'value', 'ok'} or not isinstance(v['ok'], bool) for v in obs.values()):
+                raise ValueError(f"case {c['id']}: {side} observations must cover {sorted(names)}")
+
+
+def judge(cases, folder):
+    """Per check: both browsers meet the rule -> pass; both break it -> fail (confirmed); they disagree -> review."""
+    out = []
+    for c, spec in zip(cases, SITE_CASES, strict=True):
+        rows, statuses = [], []
+        for f, name, rule in spec['fields']:
+            ex, rv = c['examiner'][f], c['reviewer'][f]
+            st = field_status(True, ex['ok'] == rv['ok'], ex['ok'], rv['ok'])
+            statuses.append(st)
+            rows.append({'field': f, 'name': name, 'expected': rule, 'examiner': ex['value'], 'reviewer': rv['value'],
+                         'examiner_ok': ex['ok'], 'reviewer_ok': rv['ok'], 'status': st})
+        valid = evidence_ok(folder, c)
+        out.append(case_result(c, case_status(statuses, valid), valid, rows))
+    return out

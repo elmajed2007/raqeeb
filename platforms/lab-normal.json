@@ -4,7 +4,7 @@
  "login": {
   "path": "/normal/login"
  },
- "note": "{run} يُستبدل برمز التشغيل حتى لا تتداخل السجلات بين تشغيل وآخر",
+ "note": "{run} يُستبدل برمز التشغيل حتى لا تتداخل السجلات بين تشغيل وآخر · برهان يقرأ الأعداد والمبالغ من البيانات المخزّنة عبر RPC، والعنوان وتطابق التذييل من الواجهة",
  "cases": [
   {
    "id": "signin",
@@ -207,5 +207,74 @@
     }
    ]
   }
- ]
+ ],
+ "reviewer": {
+  "channel": "odoo-rpc",
+  "db": "normal",
+  "reads": {
+   "create_invoice": {
+    "rows": {
+     "op": "count",
+     "model": "lab.invoice",
+     "domain": [
+      [
+       "customer",
+       "=",
+       "عميل رقيب {run}"
+      ]
+     ]
+    },
+    "total": {
+     "op": "value",
+     "model": "lab.invoice",
+     "domain": [
+      [
+       "customer",
+       "=",
+       "عميل رقيب {run}"
+      ]
+     ],
+     "field": "total"
+    }
+   },
+   "analysis": {
+    "rows": {
+     "op": "count",
+     "model": "lab.invoice",
+     "domain": [
+      [
+       "customer",
+       "=",
+       "تحليل {run}"
+      ]
+     ]
+    },
+    "sum": {
+     "op": "sum",
+     "model": "lab.invoice",
+     "domain": [
+      [
+       "customer",
+       "=",
+       "تحليل {run}"
+      ]
+     ],
+     "field": "total"
+    }
+   },
+   "reject_zero": {
+    "rows": {
+     "op": "count",
+     "model": "lab.invoice",
+     "domain": [
+      [
+       "customer",
+       "=",
+       "صفر {run}"
+      ]
+     ]
+    }
+   }
+  }
+ }
 }

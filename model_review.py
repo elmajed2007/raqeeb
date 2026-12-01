@@ -8,7 +8,8 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 import re
-from core import CASE_IDS as IDS, load_verified, oracle
+from fixture import CASE_IDS as IDS, oracle
+from signing import load_verified
 
 STATES = {'pass':'pass','fail':'fail','review':'needs_review'}
 OPENAI = 'https://api.openai.com/v1/responses'

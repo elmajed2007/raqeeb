@@ -3,32 +3,15 @@
 Each role launches its own browser (separate process, profile and storage), replays the reviewed scenario through
 the PolicyGate, and records only what it observed. Neither sees the other's observations or any verdict.
 """
-import hashlib, os, time
-from core import FIELDS, SCENARIOS, PolicyGate
+import hashlib, time
 
-# A2-003: keep Chromium from calling home while it tests a local fixture.
-CHROMIUM_ARGS = ['--disable-background-networking', '--disable-component-update', '--disable-sync',
-                 '--disable-default-apps', '--disable-domain-reliability', '--disable-client-side-phishing-detection',
-                 '--no-first-run', '--no-default-browser-check', '--lang=ar', '--disable-translate',
-                 '--disable-features=OptimizationHints,MediaRouter,Translate,AutofillServerCommunication,'
-                 'CertificateTransparencyComponentUpdater']
-STEP_TIMEOUT_MS = 3500
-BROWSER_ENV = {'LANGUAGE': 'ar'}  # Chrome on Linux takes its UI language from LANGUAGE: Arabic UI, no translate prompt
-
-
-def headed(role):
-    """Settings «إظهار نافذة الفاحص» (or RAQEEB_HEADED=1): show the examiner's browser; the reviewer stays hidden."""
-    from settings import effective
-    return role == 'examiner' and effective()['show_examiner_window']
-
-
-def _launch(pw, role='examiner'):
-    return pw.chromium.launch(executable_path=os.environ.get('RAQEEB_CHROMIUM') or None, args=CHROMIUM_ARGS,
-                              headless=not headed(role), env={**os.environ, **BROWSER_ENV})
+from browsers import STEP_TIMEOUT_MS, launch
+from fixture import FIELDS, SCENARIOS
+from gate import PolicyGate
 
 
 def _session(pw, origin, mode, role='examiner'):
-    browser = _launch(pw, role)
+    browser = launch(pw, role)
     ctx = browser.new_context(locale='ar-SA', viewport={'width': 1080, 'height': 670})
     entry = origin + SCENARIOS['entry'] + '?mode=' + mode
     allowed = {entry, origin + '/fixture.js', origin + '/style.css'}
@@ -86,6 +69,14 @@ def run_role(pw, role, origin, mode, gate, emit, folder=None, frame=None):
     finally:
         browser.close()
     return out
+
+
+def examiner_label():  # provider and model only, never a key
+    from settings import effective
+    cfg = effective()
+    if cfg['engine'] == 'browser-use':
+        return f"نموذج {cfg['provider']}:{cfg['model']} عبر browser-use خلف بوابة السياسات (متصفح A)"
+    return 'Playwright / Chromium (متصفح A)'
 
 
 def engine_name():

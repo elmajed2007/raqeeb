@@ -6,14 +6,21 @@ A tiny Arabic invoicing app with a login, served by run.py on the next port up. 
   - the list footer leaves out the last row,
   - a zero quantity is accepted.
 Data lives in memory and resets when Raqeeb restarts. Demo account: demo / raqeeb-lab.
+
+It also answers a small, read-only subset of Odoo's XML-RPC API (0.10) so BURHAN's independent channel can be
+tested without an Odoo server: /xmlrpc/2/common authenticate, /xmlrpc/2/object execute_kw with search_count and
+search_read on the model `lab.invoice`; database = the copy ("normal" or "fault"). The stored data is what the pages
+are built from, so a defect in a page (the footer) shows up as page ≠ stored data.
 """
-import html, secrets, threading
+import html, itertools, secrets, threading, xmlrpc.client
 from urllib.parse import parse_qs, quote
 
 USER, PASSWORD = 'demo', 'raqeeb-lab'
 STORE = {'normal': [], 'fault': []}
 SESSIONS = {}
 LOCK = threading.Lock()
+IDS = itertools.count(1)
+UID = 2
 
 PAGE = '''<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>{title} — منصة الفواتير التجريبية</title>
 <style>body{{font-family:system-ui,sans-serif;max-width:860px;margin:24px auto;padding:0 16px;color:#1b2a3a}}
@@ -40,8 +47,56 @@ def _fmt(n):
     return str(int(n)) if float(n).is_integer() else f'{n:.2f}'
 
 
+def _match(row, domain):
+    ops = {'=': lambda a, b: a == b, '!=': lambda a, b: a != b, '>': lambda a, b: a > b, '<': lambda a, b: a < b,
+           '>=': lambda a, b: a >= b, '<=': lambda a, b: a <= b, 'in': lambda a, b: a in b, 'not in': lambda a, b: a not in b,
+           'ilike': lambda a, b: str(b).lower() in str(a).lower(), 'like': lambda a, b: str(b) in str(a)}
+    return all(f in row and op in ops and ops[op](row[f], v) for f, op, v in domain)
+
+
+def _rpc(service, method, params):
+    if service == 'common' and method == 'version':
+        return {'server_version': 'raqeeb-lab'}
+    if service == 'common' and method == 'authenticate':
+        db, login, password = params[:3]
+        return UID if db in STORE and login == USER and password == PASSWORD else False
+    if service == 'object' and method == 'execute_kw':
+        db, uid, password, model, call, args = params[:6]
+        kwargs = params[6] if len(params) > 6 else {}
+        if db not in STORE or uid != UID or password != PASSWORD:
+            raise xmlrpc.client.Fault(3, 'Access Denied')
+        if model != 'lab.invoice':
+            raise xmlrpc.client.Fault(2, f'Object {model} does not exist')
+        with LOCK:
+            rows = [dict(r) for r in STORE[db] if _match(r, args[0] if args else [])]
+        if call == 'search_count':
+            return len(rows)
+        if call == 'search_read':
+            fields = kwargs.get('fields') or ['id', 'customer', 'qty', 'unit', 'total']
+            rows.sort(key=lambda r: r['id'], reverse=kwargs.get('order', 'id asc').strip().endswith('desc'))
+            return [{k: r[k] for k in ['id', *fields] if k in r} for r in rows]
+        raise xmlrpc.client.Fault(4, f'the test platform answers read calls only, not {call}')
+    raise xmlrpc.client.Fault(1, 'unknown method')
+
+
+def rpc_app(env, start):
+    service = env['PATH_INFO'].rsplit('/', 1)[-1]
+    try:
+        size = int(env.get('CONTENT_LENGTH') or 0)
+        params, method = xmlrpc.client.loads(env['wsgi.input'].read(min(size, 65536)))
+        out = xmlrpc.client.dumps((_rpc(service, method, params),), methodresponse=True, allow_none=True)
+    except xmlrpc.client.Fault as f:
+        out = xmlrpc.client.dumps(f, methodresponse=True)
+    except Exception as e:
+        out = xmlrpc.client.dumps(xmlrpc.client.Fault(1, type(e).__name__), methodresponse=True)
+    start('200 OK', [('Content-Type', 'text/xml; charset=utf-8')])
+    return [out.encode()]
+
+
 def app(env, start):
     path, method = env['PATH_INFO'], env['REQUEST_METHOD']
+    if method == 'POST' and path in ('/xmlrpc/2/common', '/xmlrpc/2/object'):
+        return rpc_app(env, start)
     parts = path.strip('/').split('/')
     mode = parts[0] if parts and parts[0] in STORE else None
 
@@ -98,7 +153,7 @@ def app(env, start):
             else:
                 total = unit if mode == 'fault' else qty * unit  # fault: the total ignores the quantity
                 with LOCK:
-                    STORE[mode].append({'customer': customer, 'qty': qty, 'unit': unit, 'total': total})
+                    STORE[mode].append({'id': next(IDS), 'customer': customer, 'qty': qty, 'unit': unit, 'total': total})
                 return redirect(f'/{mode}/invoices?customer=' + quote(customer))
         err = f'<p class="alert" role="alert">{html.escape(error)}</p>' if error else ''
         return send(_page(mode, 'فاتورة جديدة', f'<h1>فاتورة جديدة</h1>{err}<form method="post">'

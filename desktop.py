@@ -9,7 +9,7 @@ from urllib.request import urlopen
 ROOT = Path(__file__).resolve().parent
 CONFIG = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'raqeeb'
 DATA = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share') / 'raqeeb'
-ALLOWED = {'RAQEEB_PORT', 'RAQEEB_CHROMIUM', 'RAQEEB_REPORTS', 'RAQEEB_HMAC_KEY'}  # engine/provider/keys: Settings
+ALLOWED = {'RAQEEB_PORT', 'RAQEEB_CHROMIUM', 'RAQEEB_REPORTS', 'RAQEEB_HMAC_KEY', 'RAQEEB_SIGN_KEY'}  # engine/provider/keys: Settings
 
 
 def load_env(path):

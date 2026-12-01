@@ -1,5 +1,5 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"><script defer src="/robots.js"></script><script defer src="/room.js"></script><script defer src="/app.js"></script><title>رقيب | غرفة عمليات التدقيق</title></head><body><main class="wrap">
-<header class="top"><div class="brand"><svg class="mark" aria-hidden="true" viewBox="0 0 120 120" width="44" height="44"><polygon points="60,12 101.57,36 101.57,84 60,108 18.43,84 18.43,36" fill="none" stroke="#22d3ee" stroke-width="8" stroke-linejoin="round"/><path d="M24 60 Q60 26 96 60 Q60 94 24 60 Z" fill="none" stroke="#e6f1fa" stroke-width="6" stroke-linejoin="round"/><circle cx="60" cy="60" r="13" fill="none" stroke="#ff8a1f" stroke-width="6"/><circle cx="60" cy="60" r="5" fill="#22d3ee"/><path d="M70 70 L84 84" stroke="#ff8a1f" stroke-width="7" stroke-linecap="round"/></svg><div><small>RAQEEB 0.9 · DUAL-AGENT AUDIT ROOM</small><h1>غرفة عمليات رقيب</h1></div></div>
+<header class="top"><div class="brand"><svg class="mark" aria-hidden="true" viewBox="0 0 120 120" width="44" height="44"><polygon points="60,12 101.57,36 101.57,84 60,108 18.43,84 18.43,36" fill="none" stroke="#22d3ee" stroke-width="8" stroke-linejoin="round"/><path d="M24 60 Q60 26 96 60 Q60 94 24 60 Z" fill="none" stroke="#e6f1fa" stroke-width="6" stroke-linejoin="round"/><circle cx="60" cy="60" r="13" fill="none" stroke="#ff8a1f" stroke-width="6"/><circle cx="60" cy="60" r="5" fill="#22d3ee"/><path d="M70 70 L84 84" stroke="#ff8a1f" stroke-width="7" stroke-linecap="round"/></svg><div><small>RAQEEB 0.10 · DUAL-AGENT AUDIT ROOM</small><h1>غرفة عمليات رقيب</h1></div></div>
 <div class="acts"><button class="btn ok" data-mode="normal">تشغيل الحالة السليمة</button><button class="btn bad" data-mode="fault">تشغيل حالة خلل الإجمالي</button><button type="button" class="btn" id="open-settings" aria-expanded="false" aria-controls="settings">⚙ الإعدادات</button></div></header>
 <form class="audit" id="audit-form" role="search" aria-label="تدقيق رابط"><label for="target-url">دقّق رابطًا</label><input id="target-url" type="url" dir="ltr" required placeholder="https://… أو http://localhost:8069/…" spellcheck="false"><button class="btn ok" id="audit-go">دقّق الرابط</button><span class="muted">قراءة فقط: يفتح بصير وبرهان الرابط ويفحصانه دون نقر أو إدخال. في تطبيق رقيب، افتح الرابط في «المستعرض» ليُدقَّق بجلسة دخولك. تُحفظ لقطة الصفحة دليلًا مع التقرير.</span></form>
 <form class="audit platform" id="platform-form" hidden aria-label="تدقيق منصة بالدخول"><label for="platform-select">دقّق منصة</label><select id="platform-select"></select><button class="btn ok" id="platform-go">ادخل ونفّذ</button><span class="muted" id="platform-note">يدخل بصير بحسابك المحفوظ ويُدخل البيانات ويحلّلها، ثم يتحقق برهان من الأثر في متصفح مستقل دون أن يكرر الإدخال.</span></form>
@@ -44,6 +44,12 @@
 <label>نموذج OpenAI<input name="openai_model" dir="ltr" spellcheck="false"></label>
 <label>نموذج Claude<input name="claude_model" dir="ltr" spellcheck="false"></label>
 </fieldset>
+<fieldset id="set-sign"><legend>08 · مفتاح توقيع التقارير</legend>
+<p class="muted">يوقّع رقيب كل تقرير بمفتاح خاص لا يغادر جهازك. أعطِ المفتاح العام لمن يستلم التقارير ليتحقق منها:
+<code dir="ltr">python signing.py verify report.json --key &lt;المفتاح&gt;</code></p>
+<p>البصمة: <code dir="ltr" id="sign-fp">—</code></p>
+<label>المفتاح العام<input id="sign-key" dir="ltr" readonly spellcheck="false"></label>
+</fieldset>
 <div class="buttons"><button type="submit" class="btn ok">حفظ</button></div>
 <p id="settings-status" role="status"></p>
 </form></section>
@@ -64,9 +70,9 @@
 <li><b>الخطة</b> يقرأ رقيب السيناريوهات الخمس وقيمها المرجعية من <code dir="ltr">scenarios.json</code>.</li>
 <li><b>بصير يفحص</b> في متصفح A: إما خطوات حتمية (Playwright)، وإما نموذج ذكاء اصطناعي عبر browser-use. يُدخل البيانات وينقر ويعيد فتح الصفحة، ويرصد ما يظهر.</li>
 <li><b>بوابة السياسات</b> كل إجراء يمرّ بها قبل التنفيذ: الأصل المسموح، والإجراءات المسموحة، ويُسجَّل في سجل الإجراءات.</li>
-<li><b>برهان يعيد التنفيذ</b> في متصفح B مستقل، دون أن يرى نتائج بصير.</li>
+<li><b>برهان يعيد التنفيذ</b> في متصفح B مستقل، دون أن يرى نتائج بصير. في المنصات التي تتيح ذلك (Odoo) يقرأ البيانات المخزّنة عبر واجهتها البرمجية للقراءة فقط، فلا يشترك مع بصير في طريقة القراءة.</li>
 <li><b>المرجع يحكم</b> تُطابَق ملاحظات الطرفين مع القيم المرجعية: اتفقا وطابقا = نجح، اتفقا وخالفا = عيب مؤكَّد، اختلفا = يحتاج مراجعة.</li>
-<li><b>الأدلة</b> لقطة لكل حالة ببصمة SHA-256، ثم يُوقَّع التقرير بـ HMAC-SHA256.</li>
+<li><b>الأدلة</b> لقطة لكل حالة ببصمة SHA-256، ثم يُوقَّع التقرير بـ Ed25519. المفتاح العام في الإعدادات (08) يكفي أي طرف للتحقق دون أن يستطيع التوقيع. إن توقّف التشغيل قبل الحكم يُحفظ سجل موقّع بالسبب (<code dir="ltr">error.json</code>).</li>
 <li><b>التقرير</b> ينزل بصيغة JSON، ويمكن عرضه على نموذجين للمراجعة الاختيارية.</li></ol></details>
 <p class="note" id="engine-note">محلي فقط؛ لا يتصل بمنصات خارجية أو نماذج ذكاء اصطناعي.</p>
 <p id="status" role="status">جاهز للتشغيل</p>

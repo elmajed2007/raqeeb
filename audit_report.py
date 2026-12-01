@@ -1,12 +1,13 @@
 """Audit report in the structure of the «rigorous-system-audit» skill (0.9), built from a signed Raqeeb report.
 
-The signed report is verified and re-judged first (core.load_verified); nothing here changes a verdict. Raqeeb sees
+The signed report is verified and re-judged first (signing.load_verified); nothing here changes a verdict. Raqeeb sees
 a platform from a browser, so axes that need the source code (A1 software, A6 theory, A7 architecture) and the
 platform's internals (database, permissions) are marked UNVERIFIED with that reason — never PASS.
 """
 from pathlib import Path
 
-from core import _same, load_verified
+from signing import algorithm, load_verified
+from verdict import same
 
 AXES = {'A1': 'البرمجي', 'A2': 'التقني', 'A3': 'المعرفي', 'A4': 'التطبيقي', 'A5': 'العملي', 'A6': 'النظري',
         'A7': 'المعماري', 'A8': 'التصميمي'}
@@ -25,6 +26,13 @@ def _cell(v):
     if isinstance(v, list):
         v = '، '.join(map(str, v)) or '(لا شيء)'
     return str(v).replace('|', '¦').replace('\n', ' ') or '(فارغ)'
+
+
+def _seen(f):
+    """How the two readings stood: agreed, or — through an independent channel — both missed the reference."""
+    if f.get('channel', 'ui') != 'ui' and not same(f['examiner'], f['reviewer']):
+        return f"عرضت الواجهة «{_cell(f['examiner'])}» وخُزّن في المنصة «{_cell(f['reviewer'])}»"
+    return f"رأى الطرفان «{_cell(f['examiner'])}»"
 
 
 def _items(body, review):
@@ -49,16 +57,11 @@ def build(report_path):
     items = _items(body, review)
     findings, crosses = [], []
     for c, r, axis, sev, dtype in items:
-        for f in r['fields']:
-            if 'examiner_ok' in f:  # link checks: rule outcomes
-                good, agree = f['examiner_ok'] and f['reviewer_ok'], f['examiner_ok'] == f['reviewer_ok']
-            else:  # scenarios: readings against the reference
-                agree = _same(f['examiner'], f['reviewer'])
-                good = agree and _same(f['examiner'], f['expected'])
-            if good:
+        for f in r['fields']:  # each field carries the judge's own status (verdict.field_status)
+            if f['status'] == 'pass':
                 continue
             name = f.get('name') or f['field']
-            if not agree:
+            if f['status'] == 'review':
                 crosses.append((c, f, name))
                 continue
             findings.append({'axis': axis, 'sev': sev, 'type': dtype, 'case': c, 'field': f, 'name': name,
@@ -89,7 +92,7 @@ def build(report_path):
         verdict = 'جاهز (ضمن ما يُرى من المتصفح)'
 
     L = [f"# تقرير التدقيق — {target}", '',
-         f"رقيب {body['version']} · تشغيل `{body['run']}` · {body['started_at'][:10]} · التقرير الموقّع تحقّق توقيعه (HMAC-SHA256) "
+         f"رقيب {body['version']} · تشغيل `{body['run']}` · {body['started_at'][:10]} · التقرير الموقّع تحقّق توقيعه ({algorithm(report_path)}) "
          'وأُعيد الحكم فيه قبل كتابة هذه الصفحة', '',
          '## 1. الملخص التنفيذي', '', f'**حكم الجاهزية: {verdict}.**', '',
          f"حكم رقيب على التشغيل: {body['status_label']}. التغطية {checked:g} / {applicable} = {coverage:.0%}.", '']
@@ -104,7 +107,7 @@ def build(report_path):
           '| المراجع | ' + ('ملف المنصة وقيمه المرجعية' if kind == 'platform' else 'قواعد فحص الرابط (ADR-002)' if kind == 'site'
                               else 'scenarios.json والمرجع الحتمي') + ' |',
           '| العمق | FULL للحالات المعرّفة |', '| عتبة التغطية | 90% |', '| P1 المسموح | صفر |',
-          '| التحقق المستقل | برهان: متصفح B مستقل' + (' يقرأ الأثر فقط' if kind == 'platform' else '') + ' |',
+          f"| التحقق المستقل | برهان: {_cell(body.get('reviewer'))} |",
           f"| الكتابة في المنصة | {'أكّدها المستخدم لهذا التشغيل' if body.get('writes_confirmed') else 'لا'} |", '',
           '## 3. الجرد ومصفوفة الانطباق', '', '| الحالة | ' + ' | '.join(AXES) + ' |', '| --- |' + ' --- |' * len(AXES)]
     for _cid, label, row in matrix:
@@ -137,7 +140,7 @@ def build(report_path):
         for x in findings:
             c, f = x['case'], x['field']
             L.append(f"| {x['ref']} | {x['sev']} | {x['axis']} | {_cell(c['label'])} | {x['type']} | "
-                     f"{_cell(x['name'])}: المتوقع «{_cell(f['expected'])}» ورأى الطرفان «{_cell(f['examiner'])}» | "
+                     f"{_cell(x['name'])}: المتوقع «{_cell(f['expected'])}» و{_seen(f)} | "
                      f"`{c['evidence']}` sha256 {c['sha256'][:12]}… | لا يُحدَّد من المتصفح؛ يحتاج فحص الكود | "
                      f"تصحيح منطق «{_cell(x['name'])}» في المنصة | إعادة تشغيل رقيب: الحالة تنجح ويتفق الطرفان | {x['status']} |")
     else:
@@ -156,10 +159,14 @@ def build(report_path):
           f'| اختلافات المتصفحين | {len(crosses)} |', '',
           '## 10. غير المتحقق منه', '']
     L += [f'- {a} {AXES[a]}: {why}.' for a, why in NEEDS_CODE.items()]
-    L += ['- A2 الداخلي (قاعدة البيانات، الصلاحيات، النسخ الاحتياطي): لا يُرى من المتصفح.', '',
+    rpc = any(f.get('channel', 'ui') != 'ui' for r in review for f in r['fields'])
+    L += [('- A2 الداخلي: قرأ برهان البيانات المخزّنة للحقول المذكورة في ملف المنصة فقط؛ الصلاحيات والقيود والنسخ الاحتياطي لا تُرى.'
+           if rpc else '- A2 الداخلي (قاعدة البيانات، الصلاحيات، النسخ الاحتياطي): لا يُرى من المتصفح.'), '',
           '## 11. التحقق المستقل', '',
-          'برهان أعاد القراءة في متصفح منفصل بجلسة مستقلة، دون أن يرى قراءات بصير. كل ملاحظة في السجل اتفق عليها الطرفان؛ '
-          'وما اختلفا فيه في القسم 6.', '', '## 12. خطة المعالجة', '']
+          ('برهان قرأ البيانات المخزّنة عبر واجهة المنصة البرمجية (للقراءة فقط)، وقرأ بصير الواجهة؛ لا يشتركان في طريقة قراءة. '
+           if any(f.get('channel', 'ui') != 'ui' for r in review for f in r['fields']) else
+           'برهان أعاد القراءة في متصفح منفصل بجلسة مستقلة، دون أن يرى قراءات بصير. ') +
+          'كل ملاحظة في السجل أكّدها الطرفان؛ وما اختلفا فيه دون حسم في القسم 6.', '', '## 12. خطة المعالجة', '']
     for i, s in enumerate(('P0', 'P1', 'P2', 'P3', 'P4'), 1):
         refs = [x['ref'] for x in findings if x['sev'] == s]
         if refs:
