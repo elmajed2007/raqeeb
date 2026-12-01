@@ -1,0 +1,14 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"><script defer src="/dashboard.js"></script><title>رقيب | لوحة التقارير</title></head><body><main class="wrap dash">
+<header class="top"><div class="brand"><svg class="mark" aria-hidden="true" viewBox="0 0 120 120" width="44" height="44"><polygon points="60,12 101.57,36 101.57,84 60,108 18.43,84 18.43,36" fill="none" stroke="#22d3ee" stroke-width="8" stroke-linejoin="round"/><path d="M24 60 Q60 26 96 60 Q60 94 24 60 Z" fill="none" stroke="#e6f1fa" stroke-width="6" stroke-linejoin="round"/><circle cx="60" cy="60" r="13" fill="none" stroke="#ff8a1f" stroke-width="6"/><circle cx="60" cy="60" r="5" fill="#22d3ee"/><path d="M70 70 L84 84" stroke="#ff8a1f" stroke-width="7" stroke-linecap="round"/></svg><div><small>RAQEEB 0.12 · REPORTS</small><h1>لوحة التقارير</h1></div></div>
+<div class="acts"><a class="btn" href="/">← غرفة العمليات</a><a class="btn" href="/api/runs.csv" download>تنزيل الجدول (CSV)</a></div></header>
+<p class="muted" id="dash-lead">كل فحص محفوظ على جهازك، بعد التحقق من توقيعه وإعادة الحكم عليه من ملاحظاته. لا يُعرض حكم تقرير لا يتحقق توقيعه.</p>
+<section class="kpis" id="kpis" aria-label="المؤشرات"></section>
+<section class="card" aria-labelledby="chart-title"><h2 id="chart-title">الفحوص يوميًا حسب الحكم</h2><div class="legend" id="legend"></div><div class="chart" id="chart"></div><p class="muted" id="chart-note"></p></section>
+<section class="card" aria-labelledby="targets-title"><h2 id="targets-title">حسب الهدف</h2><div class="scroll"><table id="targets"></table></div></section>
+<section class="card" aria-labelledby="runs-title"><h2 id="runs-title">كل الفحوص</h2>
+<div class="filters"><label>النوع<select id="f-type"><option value="">الكل</option><option value="platform">منصة</option><option value="site">رابط</option><option value="fixture">المثال المدمج</option></select></label>
+<label>الحكم<select id="f-status"><option value="">الكل</option><option value="pass">ناجح</option><option value="fail">لا يطابق التوقعات</option><option value="review">يحتاج مراجعة</option><option value="error">توقّف قبل الحكم</option><option value="tampered">لا يُتحقق من توقيعه</option></select></label>
+<label>بحث<input id="f-q" type="search" placeholder="اسم المنصة أو الرابط"></label><span class="muted" id="f-count"></span></div>
+<div class="scroll"><table id="runs"></table></div></section>
+<p class="muted" id="sign-note"></p>
+</main><div class="tip" id="tip" role="status" hidden></div></body></html>

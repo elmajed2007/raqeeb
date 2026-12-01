@@ -41,8 +41,9 @@ class OwnWindow(unittest.TestCase):
                     pass
                 time.sleep(.1)
             room = [p for p in pages if p['url'] == f'http://127.0.0.1:{port}/']
-            self.assertEqual(len(room), 1)  # the dashboard, and the browser tab still empty: nothing else opened
-            self.assertEqual([p['url'] for p in pages if p not in room], ['about:blank'] * (len(pages) - 1))
+            self.assertEqual(len(room), 1)  # the room, the reports tab, and the browser tab still empty: nothing else
+            others = sorted(p['url'] for p in pages if p not in room)
+            self.assertTrue(set(others) <= {'about:blank', f'http://127.0.0.1:{port}/dashboard'}, others)
             self.assertIn('رقيب', room[0]['title'])
             self.assertTrue((home / 'd' / 'raqeeb' / 'qt-profile').exists())  # its own profile, not a browser's
         finally:

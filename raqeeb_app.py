@@ -1,6 +1,7 @@
-"""Raqeeb desktop window on Qt WebEngine, two tabs:
+"""Raqeeb desktop window on Qt WebEngine, three tabs:
 
-- «غرفة العمليات»: the dashboard, locked to the local Raqeeb origin (its own profile, qt-profile).
+- «غرفة العمليات»: the control room, locked to the local Raqeeb origin (its own profile, qt-profile).
+- «التقارير» (0.12): every audit on this computer, and each run's report (print saves a PDF to ~/Downloads).
 - «المستعرض»: Raqeeb's own browser for the platform under audit (a separate profile, browse-profile, so web pages
   never share storage with the dashboard). «دقّق هذه الصفحة» hands the open link and that site's cookies to the local
   server, with the launch token, and the room follows the run. Cookies go to that one run only and are never stored.
@@ -21,10 +22,23 @@ from PySide6.QtWidgets import QSizePolicy, QApplication, QLineEdit, QMainWindow,
 ROOT = Path(__file__).resolve().parent
 
 
+DOWNLOADS = None  # set in run(): ~/Downloads
+
+
 class LocalOnlyPage(QWebEnginePage):
     def __init__(self, profile, origin, parent=None):
         super().__init__(profile, parent)
         self.origin = origin
+        self.printRequested.connect(self.save_pdf)
+        self.printRequestedByFrame.connect(lambda _frame: self.save_pdf())
+
+    def save_pdf(self):  # «طباعة أو حفظ PDF» on a report page -> ~/Downloads/raqeeb-report-<run>.pdf
+        query = self.url().query()
+        rid = query.split('id=', 1)[1][:8] if 'id=' in query else 'page'
+        target = Path(DOWNLOADS or Path.home() / 'Downloads') / f'raqeeb-report-{rid}.pdf'
+        target.parent.mkdir(parents=True, exist_ok=True)
+        self.printToPdf(str(target))
+        self.runJavaScript("document.dispatchEvent(new CustomEvent('raqeeb-pdf', {detail: %s}))" % json.dumps(str(target)))
 
     def acceptNavigationRequest(self, url, kind, is_main_frame):
         return url.toString().startswith(self.origin + '/')  # nothing outside the lab, ever
@@ -176,15 +190,20 @@ def run(url, data_dir, on_exit):
     settings.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, False)
     settings.setAttribute(QWebEngineSettings.WebAttribute.PluginsEnabled, False)
 
-    downloads = Path(QStandardPaths.writableLocation(QStandardPaths.DownloadLocation) or Path.home() / 'Downloads')
+    global DOWNLOADS
+    downloads = DOWNLOADS = Path(QStandardPaths.writableLocation(QStandardPaths.DownloadLocation) or Path.home() / 'Downloads')
 
-    def save(item):  # «تنزيل التقرير» -> ~/Downloads/raqeeb-report-<run>.json, never a browser dialog
+    def save(item):  # reports go to ~/Downloads under a name that says what they are, never a browser dialog
         if not item.url().toString().startswith(origin + '/'):
             item.cancel()
             return
-        run_id = item.url().path().split('/')[3][:8] if item.url().path().count('/') >= 4 else 'run'
+        path = item.url().path()
+        run_id = path.split('/')[3][:8] if path.count('/') >= 4 else 'run'
+        name = {'report.json': f'raqeeb-report-{run_id}.json', 'error.json': f'raqeeb-stopped-{run_id}.json',
+                'audit.md': f'raqeeb-audit-{run_id}.md', 'runs.csv': 'raqeeb-runs.csv'}.get(path.rsplit('/', 1)[-1])
         item.setDownloadDirectory(str(downloads))
-        item.setDownloadFileName(f'raqeeb-report-{run_id}.json')
+        if name:
+            item.setDownloadFileName(name)
         item.accept()
     profile.downloadRequested.connect(save)
 
@@ -214,6 +233,11 @@ def run(url, data_dir, on_exit):
 
     browser = Browser(browse, origin, on_audit, tabs)
     tabs.addTab(browser, 'المستعرض')
+    reports = Window(profile, origin, origin + '/dashboard')
+    reports_view = reports.takeCentralWidget()
+    tabs.addTab(reports_view, 'التقارير')
+    win.reports_window = reports  # keeps the page's owner alive
+    tabs.currentChanged.connect(lambda i: reports_view.reload() if tabs.widget(i) is reports_view else None)
     win.setCentralWidget(tabs)
     win.tabs, win.browser = tabs, browser
     win.resize(1440, 940)

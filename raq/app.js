@@ -42,7 +42,7 @@ function show(data,id){
   for(const f of a.fields){const tr=el('tr');[f.name||FIELD[f.field]||f.field,fmt(f.expected),fmt(f.examiner),fmt(f.reviewer)+(f.channel&&f.channel!=='ui'?' · من البيانات المخزّنة':'')].forEach(v=>tr.append(el('td',v)));t.append(tr);}
   li.append(head,t);if(!a.evidence_valid)li.append(el('p','بصمة الصورة لا تطابق التقرير','warn'));return li;
  }));
- $('#download').href='/api/run/'+id+'/report.json';$('#audit-md').href='/api/run/'+id+'/audit.md';
+ $('#download').href='/api/run/'+id+'/report.json';$('#audit-md').href='/api/run/'+id+'/audit.md';$('#open-report').href='/report?id='+id;
  $('#status').textContent='اكتمل التشغيل';
 }
 async function readError(response){try{return (await response.json()).error;}catch{return 'تعذّر الاتصال بلوحة رقيب ('+response.status+')';}}

@@ -78,7 +78,9 @@ def execute(rid, mode, args):
         message = _redact(message, ctx.secrets)
         emit('error', message)
         try:
-            body = {'version': VERSION, 'run': rid, 'type': mode.type, 'status': 'error', 'message': message,
+            with LOCK:
+                target = RUNS[rid].get('target')
+            body = {'version': VERSION, 'run': rid, 'type': mode.type, 'target': target, 'status': 'error', 'message': message,
                     'error': type(e).__name__, 'started_at': started, 'finished_at': now(),
                     'events': [dict(ev, label=_redact(ev['label'], ctx.secrets)) for ev in events], 'ledger': ledger}
             folder.mkdir(parents=True, exist_ok=True)
@@ -139,10 +141,10 @@ HOST_MSG = ('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><tit
 def serve(env, start):
     path, method = env['PATH_INFO'], env['REQUEST_METHOD']
 
-    def response(body, status='200 OK', kind='text/html; charset=utf-8'):
+    def response(body, status='200 OK', kind='text/html; charset=utf-8', extra=()):
         if isinstance(body, str):
             body = body.encode()
-        start(status, [('Content-Type', kind), ('Content-Length', str(len(body))), ('Cache-Control', 'no-store'),
+        start(status, [*extra, ('Content-Type', kind), ('Content-Length', str(len(body))), ('Cache-Control', 'no-store'),
                        ('X-Content-Type-Options', 'nosniff'), ('X-Frame-Options', 'DENY'),
                        ('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; "
                         "img-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")])
@@ -158,8 +160,9 @@ def serve(env, start):
     if method == 'GET' and path == '/api/scenarios':  # labels and observed fields for the control room
         return js({'version': VERSION, 'cases': [{'id': c['id'], 'label': c['label'], 'fields': c['fields']}
                                                  for c in SCENARIOS['cases']]})
-    if method == 'GET' and path in ('/', '/fixture', '/style.css', '/app.js', '/room.js', '/robots.js', '/fixture.js', '/icon.svg'):
-        name = {'/': 'index.html', '/fixture': 'fixture.html'}.get(path, path[1:])
+    if method == 'GET' and path in ('/', '/fixture', '/dashboard', '/report', '/style.css', '/app.js', '/room.js', '/robots.js',
+                                    '/fixture.js', '/dashboard.js', '/report.js', '/icon.svg'):
+        name = {'/': 'index.html', '/fixture': 'fixture.html', '/dashboard': 'dashboard.html', '/report': 'report.html'}.get(path, path[1:])
         kind = ('application/javascript; charset=utf-8' if name.endswith('.js') else
                 'text/css; charset=utf-8' if name.endswith('.css') else
                 'image/svg+xml' if name.endswith('.svg') else 'text/html; charset=utf-8')
@@ -244,6 +247,16 @@ def serve(env, start):
             RUNS[rid] = {'state': 'running', 'events': [], **(plan or {})}
         threading.Thread(target=execute, args=(rid, mode, run_args), daemon=True).start()
         return js({'id': rid}, '202 Accepted')
+    if method == 'GET' and path == '/api/runs':  # the reports dashboard: every run on disk, verified and re-judged
+        import history
+        pub = public_key(REPORTS)
+        with LOCK:
+            running = any(v['state'] == 'running' for v in RUNS.values())
+        return js({'runs': history.runs(REPORTS), 'sign_fingerprint': fingerprint(pub), 'running': running})
+    if method == 'GET' and path == '/api/runs.csv':
+        import history
+        return response(history.to_csv(history.runs(REPORTS)), kind='text/csv; charset=utf-8',
+                        extra=[('Content-Disposition', 'attachment; filename="raqeeb-runs.csv"')])
     parts = path.strip('/').split('/')
     if method == 'GET' and len(parts) in (3, 4) and parts[:2] == ['api', 'run']:
         rid = parts[2]
@@ -254,6 +267,11 @@ def serve(env, start):
                 view = RUNS.get(rid)
                 if view:
                     return js({k: v for k, v in view.items() if k != 'frame'})
+        elif parts[3] == 'detail':  # one run's report page, from the verified report only
+            import history
+            d = history.detail(REPORTS, rid)
+            if d:
+                return js(d)
         elif parts[3] == 'live':  # latest live frame, kept in memory only
             with LOCK:
                 jpeg = (RUNS.get(rid) or {}).get('frame')
