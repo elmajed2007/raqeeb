@@ -1,12 +1,13 @@
 """Audit report in the structure of the «rigorous-system-audit» skill (0.9), built from a signed Raqeeb report.
 
-The signed report is verified and re-judged first (signing.load_verified); nothing here changes a verdict. Raqeeb sees
+The signed report is verified and re-judged first (modes.load_verified); nothing here changes a verdict. Raqeeb sees
 a platform from a browser, so axes that need the source code (A1 software, A6 theory, A7 architecture) and the
 platform's internals (database, permissions) are marked UNVERIFIED with that reason — never PASS.
 """
 from pathlib import Path
 
-from signing import algorithm, load_verified
+from modes import load_verified
+from signing import algorithm
 from verdict import same
 
 AXES = {'A1': 'البرمجي', 'A2': 'التقني', 'A3': 'المعرفي', 'A4': 'التطبيقي', 'A5': 'العملي', 'A6': 'النظري',

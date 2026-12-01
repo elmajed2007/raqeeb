@@ -82,7 +82,7 @@ def _rpc(service, method, params):
 def rpc_app(env, start):
     service = env['PATH_INFO'].rsplit('/', 1)[-1]
     try:
-        size = int(env.get('CONTENT_LENGTH') or 0)
+        size = max(0, int(env.get('CONTENT_LENGTH') or 0))
         params, method = xmlrpc.client.loads(env['wsgi.input'].read(min(size, 65536)))
         out = xmlrpc.client.dumps((_rpc(service, method, params),), methodresponse=True, allow_none=True)
     except xmlrpc.client.Fault as f:
@@ -117,7 +117,7 @@ def app(env, start):
     signed_in = SESSIONS.get(cookie.get('lab_sid')) == USER
     form = {}
     if method == 'POST':
-        size = int(env.get('CONTENT_LENGTH') or 0)
+        size = max(0, int(env.get('CONTENT_LENGTH') or 0))
         form = {k: v[0] for k, v in parse_qs(env['wsgi.input'].read(min(size, 10000)).decode()).items()}
 
     if rest == 'login':

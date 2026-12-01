@@ -4,6 +4,7 @@ Each mode says, per observed field, whether BASEER and BURHAN read something, wh
 reading meets the reference. This module turns that into pass / fail / review. No browser code, no mode knowledge.
 """
 import hashlib, re, unicodedata
+from decimal import Decimal
 from datetime import datetime, timezone
 
 # One glossary for every surface (report, UI, model review). Codes are stable; labels are what people read.
@@ -35,11 +36,28 @@ def normalize_number(text):
     return None
 
 
+_AMOUNT = re.compile(r'[^\d\-]{0,8}?(-?[1-9]\d{0,2}(?:([,٬\u066c])\d{3})(?:\2\d{3})*|-?(?:0|[1-9]\d*))(?:[.٫](\d+))?[^\d]{0,8}')
+
+
+def amount(text):
+    """A platform amount as a Decimal: '1,234.50', '١٬٢٣٤٫٥', '1234.5 ر.س', '$ 360' -> Decimal. Grouping must be
+    regular, no leading zeros; a currency mark of up to 8 characters may stand before or after; anything else -> None."""
+    if text is None:
+        return None
+    s = str(text).translate(_BIDI).replace('\xa0', ' ').strip().translate(_DIGITS)
+    m = _AMOUNT.fullmatch(s)
+    if not m:
+        return None
+    whole = re.sub(r'[,٬\u066c]', '', m.group(1))
+    return Decimal(whole + ('.' + m.group(3) if m.group(3) else ''))
+
+
 def same(a, b):
-    """Equal after digit normalization for numbers, NFC for text. A missing side is never equal."""
+    """Equal as amounts (digits normalized, grouping, decimals and a currency mark allowed), else as NFC text.
+    A missing side is never equal. Used for platform readings, where pages and stored data format numbers differently."""
     if a is None or b is None:
         return False
-    na, nb = normalize_number(a), normalize_number(b)
+    na, nb = amount(a), amount(b)
     if na is not None and nb is not None:
         return na == nb
     return unicodedata.normalize('NFC', str(a).strip()) == unicodedata.normalize('NFC', str(b).strip())

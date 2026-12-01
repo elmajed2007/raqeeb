@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright, expect
 REPORTS = Path(tempfile.mkdtemp()) / 'reports'
 os.environ['RAQEEB_REPORTS'] = str(REPORTS)
 from fixture import CASE_IDS  # noqa: E402
-from signing import load_verified  # noqa: E402
+from modes import load_verified  # noqa: E402
 from verdict import overall  # noqa: E402
 import settings  # noqa: E402
 

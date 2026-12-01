@@ -21,10 +21,16 @@ VERSION = SCENARIOS['version']
 APP_TOKEN = os.environ.get('RAQEEB_APP_TOKEN', '')  # Raqeeb's own window may hand over its browser session
 
 
+_URL_TAIL = re.compile(r'(https?://[^\s?#"\'<>]+)[?#][^\s"\'<>]*')
+
+
 def _redact(text, secrets):
+    """Query strings and fragments may carry tokens (site_audit.public_url): cut them from every URL. Then remove
+    every secret value this run handled (platform password, cookie values)."""
+    text = _URL_TAIL.sub(r'\1?…', text)
     for v in secrets:
-        if isinstance(v, str) and len(v) >= 4:
-            text = text.replace(v, '••••')
+        if isinstance(v, str) and v:
+            text = text.replace(v, '••••') if len(v) >= 4 else text
     return text
 
 
@@ -66,6 +72,8 @@ def execute(rid, mode, args):
             message = ('توقّف التدقيق: ' if mode.type == 'site' else 'تعذّر بدء التشغيل: ') + str(e)
         else:  # the first line of the error, secrets removed, so the user can act on it
             first = (str(e).strip().splitlines() or [''])[0][:240]
+            if any(isinstance(v, str) and 0 < len(v) < 4 and v in first for v in ctx.secrets):
+                first = ''  # a secret too short to cut out safely: show the error type only
             message = 'تعذّر إكمال التشغيل: ' + type(e).__name__ + (' — ' + first if first else '')
         message = _redact(message, ctx.secrets)
         emit('error', message)

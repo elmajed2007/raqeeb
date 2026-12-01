@@ -8,7 +8,8 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
 from gate import PolicyGate
-from signing import IntegrityError, load_verified
+from modes import load_verified
+from signing import IntegrityError
 
 HERE = Path(__file__).resolve().parent
 GOOD = ('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>فواتير</title></head><body>'

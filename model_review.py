@@ -9,7 +9,7 @@ from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 import re
 from fixture import CASE_IDS as IDS, oracle
-from signing import load_verified
+from modes import load_verified
 
 STATES = {'pass':'pass','fail':'fail','review':'needs_review'}
 OPENAI = 'https://api.openai.com/v1/responses'

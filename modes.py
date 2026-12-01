@@ -35,9 +35,7 @@ class Fixture:
     type, names = 'fixture', ('normal', 'fault')
 
     def prepare(self, req):
-        if req.body:
-            raise ValueError('صيغة غير صالحة')
-        return {'scenario': req.name}, None
+        return {'scenario': req.name}, None  # the built-in scenario takes no input
 
     def run(self, ctx, args):
         from engine import examiner_label, execute
@@ -108,7 +106,7 @@ class Platform:
         if set(req.body) - {'platform', 'confirm_write'}:
             raise ValueError('صيغة غير صالحة')
         found = platforms()
-        if req.body.get('platform') not in found:
+        if not isinstance(req.body.get('platform'), str) or req.body['platform'] not in found:
             raise ValueError('منصة غير معروفة')
         pid, p = req.body['platform'], found[req.body['platform']]
         confirmed = req.body.get('confirm_write') is True
@@ -144,6 +142,20 @@ class Platform:
     def judge(cases, folder):
         from platform_audit import judge
         return judge(cases, folder)
+
+
+def load_verified(path, trusted_key=None):
+    """Read a report, refuse it unless its signature verifies, then re-judge it from its own observations.
+    Returns (report, re-judged review). The stored verdict is never trusted on its own."""
+    import json
+    from signing import REPORT_MAX, verify
+    path = Path(path)
+    if path.stat().st_size > REPORT_MAX:
+        raise ValueError('report exceeds size cap')
+    body = verify(json.loads(path.read_text(encoding='utf-8')), path.parent.parent, trusted_key)
+    mode = for_report(body)
+    mode.validate(body.get('cases'))
+    return body, mode.judge(body['cases'], path.parent)
 
 
 REGISTRY = {m.type: m for m in (Fixture(), Site(), Platform())}

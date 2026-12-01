@@ -84,6 +84,8 @@ python -m unittest -v test_acceptance test_mutations     # بالمتصفح، ن
 python signing.py verify <مجلد التشغيل>/report.json --key <المفتاح العام>
 ```
 
+النتائج: 0 سليم، 1 غير متحقق، 2 خطأ في المعطيات، 3 توقيع سليم وأدلة متغيرة. ويقبل الأمر `error.json` أيضًا. تقارير ما قبل 0.10 (HMAC) لا يتحقق منها طرف ثالث.
+
 ما زال حائز المفتاح الخاص يستطيع التوقيع؛ لذلك يثبت التوقيع أن التقرير لم يتغير بعد إصداره من هذا الجهاز، لا أن الجهاز نفسه موثوق. وإن توقف تشغيل قبل الحكم يُحفظ `error.json` موقّعًا بالسبب.
 
 ## المعمارية
@@ -93,9 +95,9 @@ python signing.py verify <مجلد التشغيل>/report.json --key <المفت
 |---|---|
 | سطح المكتب | `raqeeb_app.py`، `desktop.py` |
 | الواجهة | `raq/` |
-| الخادم | `run.py` يعرف سجل الأوضاع فقط |
+| الخادم | `run.py` يختار الوضع من سجل الأوضاع فقط |
 | الأوضاع | `modes.py`: المثال (`fixture.py`، `engine.py`، `bu_engine.py`)، الرابط (`site_audit.py`)، المنصة (`platform_audit.py`، `odoo_rpc.py`) |
-| النواة | `gate.py` البوابة، `verdict.py` قاعدة الحكم، `signing.py` التوقيع، `browsers.py` تشغيل Chromium |
+| النواة | `gate.py` البوابة، `verdict.py` قاعدة الحكم، `signing.py` التوقيع والتحقق منه، `browsers.py` تشغيل Chromium |
 | المخرجات | `audit_report.py`، `model_review.py` |
 
 المجلد `examples/` موقّع بمفتاح عرض عام في `examples/.hmac_key`، وهذا المفتاح للتجربة فقط.

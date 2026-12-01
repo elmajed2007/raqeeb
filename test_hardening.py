@@ -9,7 +9,8 @@ os.environ.pop('RAQEEB_HMAC_KEY', None)
 import fixture, run  # noqa: E402
 from fixture import CASE_IDS, judge, oracle, validate as validate_cases  # noqa: E402
 from gate import PolicyGate  # noqa: E402
-from signing import IntegrityError, load_verified, sign  # noqa: E402
+from modes import load_verified  # noqa: E402
+from signing import IntegrityError, sign  # noqa: E402
 from verdict import normalize_number, now, overall  # noqa: E402
 from model_review import parse_answer  # noqa: E402
 

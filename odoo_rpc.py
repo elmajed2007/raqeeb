@@ -68,7 +68,7 @@ def fmt(v):
     if isinstance(v, list) and len(v) == 2 and isinstance(v[1], str):
         return v[1]
     if isinstance(v, float):
-        return str(int(v)) if v.is_integer() else f'{v:.2f}'
+        return str(int(v)) if v.is_integer() else repr(round(v, 6))
     return str(v)
 
 
