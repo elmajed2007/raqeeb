@@ -1,34 +1,17 @@
-"""Optional two-provider commentary on synthetic, minimized QA evidence."""
+"""Optional commentary by one or more AI models on minimized QA evidence (0.11: any model in the registry).
+Model opinions are shown beside the deterministic verdict and never change it."""
 import argparse
 import json
 import os
-import ssl
 import sys
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 import re
 from fixture import CASE_IDS as IDS, oracle
+from llm import CLAUDE, OPENAI, chat, http, needs_key  # noqa: F401  (OPENAI, CLAUDE: endpoints tests check)
 from modes import load_verified
 
 STATES = {'pass':'pass','fail':'fail','review':'needs_review'}
-OPENAI = 'https://api.openai.com/v1/responses'
-CLAUDE = 'https://api.anthropic.com/v1/messages'
-
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-def http(url, headers, payload):
-    opener=build_opener(NoRedirect(), HTTPSHandler(context=ssl.create_default_context()))
-    req=Request(url,data=json.dumps(payload,ensure_ascii=False).encode('utf-8'),
-                headers={'Content-Type':'application/json',**headers},method='POST')
-    with opener.open(req,timeout=22) as resp:
-        raw=resp.read(512001)
-    if len(raw)>512000:
-        raise ValueError('provider response exceeds cap')
-    return json.loads(raw)
-
 def minimized(path):
     """Only a report whose signature verifies is summarised; its verdict is re-judged from its own observations."""
     body, review = load_verified(path)
@@ -61,6 +44,14 @@ def parse_answer(s,ids=IDS):
         raise ValueError('incomplete review')
     return out
 
+LEGACY={'openai':'openai','claude':'anthropic'}
+
+def _reviewers(config):
+    """[(label, model entry, key)]: the registry's review models, or the older {'openai':(model,key),'claude':(...)}."""
+    if isinstance(config,dict):
+        return [(label,{'id':label,'name':label,'kind':LEGACY[label],'model':model},key) for label,(model,key) in config.items()]
+    return list(config)
+
 def assess(rows,config,transport=http):
     ids=tuple(r['case'] for r in rows)
     site=ids!=tuple(IDS)
@@ -71,28 +62,14 @@ def assess(rows,config,transport=http):
           +str(len(ids))+' cases and only pass, fail, or needs_review. No prose or additional keys.')
     data=json.dumps(rows,ensure_ascii=True)
     verdicts={}
-    for provider in ('openai','claude'):
-        model,key=config[provider]
+    for label,model,key in _reviewers(config):
         try:
-            if provider=='openai':
-                response=transport(OPENAI,{'Authorization':'Bearer '+key},
-                     {'model':model,'input':spec+'\n'+data,'max_output_tokens':1000,'store':False,
-                      'text':{'format':{'type':'json_object'}}})
-                if response.get('status')!='completed':
-                    raise ValueError('incomplete provider response')
-                raw=''.join(c.get('text','') for message in response.get('output',[]) if message.get('type')=='message'
-                            for c in message.get('content',[]) if c.get('type')=='output_text')
-            else:
-                response=transport(CLAUDE,{'x-api-key':key,'anthropic-version':'2023-06-01'},
-                    {'model':model,'max_tokens':700,'system':spec,'messages':[{'role':'user','content':data}]})
-                if response.get('stop_reason')!='end_turn':
-                    raise ValueError('incomplete provider response')
-                raw=''.join(c.get('text','') for c in response.get('content',[]) if c.get('type')=='text')
-            verdicts[provider]={'state':'reviewed','verdicts':parse_answer(raw,ids)}
+            raw=chat(model,key,spec,data,1000,transport,json_mode=True)
+            verdicts[label]={'state':'reviewed','model':model['model'],'verdicts':parse_answer(raw,ids)}
         except HTTPError as e:
-            verdicts[provider]={'state':'unavailable','error':'HTTP '+str(e.code)}
-        except (OSError,ValueError,TypeError,KeyError,AttributeError):  # OSError covers URLError, resets, timeouts
-            verdicts[provider]={'state':'unavailable','error':'transport or format'}
+            verdicts[label]={'state':'unavailable','model':model['model'],'error':'HTTP '+str(e.code)}
+        except (OSError,ValueError,TypeError,KeyError,AttributeError,IndexError):  # OSError covers URLError, resets, timeouts
+            verdicts[label]={'state':'unavailable','model':model['model'],'error':'transport or format'}
     per_case=[]
     for row in rows:
         cid=row['case']
@@ -102,16 +79,29 @@ def assess(rows,config,transport=http):
     return {'providers':verdicts,'comparison':per_case,'note':'Model opinions never override deterministic results.'}
 
 def review_config():
-    """Models and keys for the optional two-model review: Settings (models + keyring), env variables overriding."""
+    """Review models from Settings → «النماذج» (role «مراجعة»), each with its key. Env RAQEEB_OPENAI_MODEL /
+    RAQEEB_CLAUDE_MODEL, when set, use the older two-provider review."""
     import settings
-    s,store=settings.load(),settings.KeyStore()
-    return {'openai':(os.environ.get('RAQEEB_OPENAI_MODEL','').strip() or s['review']['openai_model'], store.get('openai') or ''),
-            'claude':(os.environ.get('RAQEEB_CLAUDE_MODEL','').strip() or s['review']['claude_model'], store.get('anthropic') or '')}
+    store=settings.KeyStore()
+    env={'openai':os.environ.get('RAQEEB_OPENAI_MODEL','').strip(),'claude':os.environ.get('RAQEEB_CLAUDE_MODEL','').strip()}
+    if any(env.values()):  # as before 0.11: each variable overrides its own reviewer; the other comes from Settings
+        legacy=settings.load()['review']
+        models={'openai':env['openai'] or legacy['openai_model'],'claude':env['claude'] or legacy['claude_model']}
+        return {k:(v,store.get(LEGACY[k]) or '') for k,v in models.items() if v}
+    out=[]
+    for m in settings.review_models():
+        key,_=store.model_key(m)
+        out.append((m['name'],m,key or ''))
+    return out
+
+def _ready(cfg):
+    """Every reviewer has a model, and a key unless it is a model on this computer."""
+    return bool(cfg) and all(model['model'] and (key or not needs_key(model)) for _,model,key in _reviewers(cfg))
 
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('report',type=Path)
-    p.add_argument('--send-synthetic',action='store_true',help='explicitly permit two external API calls; providers may charge')
+    p.add_argument('--send-synthetic',action='store_true',help='explicitly permit one call per review model; providers may charge')
     a=p.parse_args()
     try:
         rows=minimized(a.report)
@@ -120,8 +110,8 @@ def main():
     if not a.send_synthetic:
         print(json.dumps({'mode':'preview_no_network','data':rows},indent=2));return 0
     cfg=review_config()
-    if not all(all(pair) for pair in cfg.values()):
-        print('Set both review models and both API keys in Raqeeb Settings (or the environment variables).',file=sys.stderr);return 2
+    if not _ready(cfg):
+        print('Choose review models (and their keys) in Raqeeb Settings → Models, or set the environment variables.',file=sys.stderr);return 2
     out=assess(rows,cfg)
     print(json.dumps(out,indent=2))
     return 0 if all(x['state']=='reviewed' for x in out['providers'].values()) else 3

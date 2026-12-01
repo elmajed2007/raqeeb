@@ -95,14 +95,15 @@ $('#site-save').addEventListener('click',()=>saveSite({origin:$('#site-origin').
 window.raqeebFollow=(id,url)=>{begin();if(url)$('#target-url').value=url;follow(id);};
 fetch('/api/info').then(r=>r.ok?r.json():null).then(i=>{if(i&&i.sign_key){$('#sign-key').value=i.sign_key;$('#sign-fp').textContent=i.sign_fingerprint;}if(i&&i.engine==='browser-use')$('#engine-note').textContent='الفاحص نموذج '+i.model+' عبر browser-use خلف بوابة السياسات؛ المراجع والحكم حتميان ومحليان.';}).catch(()=>{});
 
-// ---- Settings: provider, model and keys are user settings, never constants. Keys are write-only from here.
+// ---- Settings: models, roles and keys are user settings, never constants. Keys are write-only from here.
 const NAMES={anthropic:'Anthropic',openai:'OpenAI',google:'Google'};
+const KINDS={anthropic:'Anthropic',openai:'OpenAI',google:'Google Gemini','openai-compatible':'متوافق مع OpenAI'};
+let S=null;  // the settings as last loaded
+function slug(name,taken){let b=(name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'model').slice(0,30),id=b,i=2;while(taken.has(id))id=b+'-'+i++;return id;}
 async function loadSettings(){
- const r=await fetch('/api/settings');if(!r.ok)throw Error(await readError(r));const s=await r.json();
+ const r=await fetch('/api/settings');if(!r.ok)throw Error(await readError(r));const s=await r.json();S=s;
  renderConfig(s);loadSites();const f=$('#settings-form');
  f.engine.value=s.engine;f.show_examiner_window.checked=s.show_examiner_window;
- f.provider.value=s.examiner.provider;f.model.value=s.examiner.model;
- f.openai_model.value=s.review.openai_model;f.claude_model.value=s.review.claude_model;
  $('#key-backend').textContent=s.key_backend==='keyring'?'تُحفظ المفاتيح في حلقة مفاتيح النظام (GNOME Keyring).':'لا توجد حلقة مفاتيح متاحة؛ تُحفظ المفاتيح في ملف خاص بصلاحية 600.';
  $('#keys').replaceChildren(...s.providers.map(p=>{
   const k=s.keys[p],row=el('div',null,'key-row'),label=el('label',NAMES[p]);
@@ -111,17 +112,37 @@ async function loadSettings(){
   label.append(input);row.append(label);
   if(k.saved&&k.source!=='env'){const del=el('button','حذف','secondary small');del.type='button';del.dataset.del=p;row.append(del);}
   return row;}));
+ renderModels(s);
+}
+function keyText(k,m){
+ if(k&&k.saved)return 'مفتاح \u2066••••'+k.last4+'\u2069'+(k.source==='provider'?' (مفتاح المزوّد المشترك)':k.source==='env'?' (من متغير البيئة)':'');
+ return m.kind==='openai-compatible'&&m.base_url.startsWith('http://')?'بلا مفتاح (نموذج على جهازك)':'لا مفتاح';
+}
+function renderModels(s){
+ $('#models').replaceChildren(...(s.models.length?s.models.map(m=>{
+  const li=el('li'),info=el('span',null,'grow'),k=s.model_keys[m.id];
+  info.append(el('b',m.name),document.createTextNode(' · '+KINDS[m.kind]+' '),el('code',m.model+(m.base_url?' @ '+m.base_url:'')));
+  const roles=[s.roles.examiner===m.id?'بصير':null,s.roles.review.includes(m.id)?'مراجعة':null].filter(Boolean);
+  const st=el('span',keyText(k,m)+(roles.length?' · الدور: '+roles.join('، '):''),'st');
+  const test=el('button','اختبار الاتصال','secondary small');test.type='button';test.dataset.test=m.id;
+  const del=el('button','حذف','secondary small');del.type='button';del.dataset.delModel=m.id;
+  li.append(info,st,test,del);return li;}):[el('li','لا نماذج بعد. أضف نموذجًا أدناه.','st')]));
+ const sel=$('#examiner-model');sel.replaceChildren(el('option','— لا نموذج —'),...s.models.map(m=>{const o=el('option',m.name+' · '+m.model);o.value=m.id;return o;}));
+ sel.options[0].value='';sel.value=s.roles.examiner||'';
+ $('#review-models').replaceChildren(...(s.models.length?s.models.map(m=>{
+  const l=el('label',null,'opt'),c=el('input');c.type='checkbox';c.name='review_model';c.value=m.id;c.checked=s.roles.review.includes(m.id);
+  const t=el('span');t.append(el('b',m.name),document.createTextNode(KINDS[m.kind]+' · '+m.model));l.append(c,t);return l;}):[el('p','أضف نماذج في القسم 02 ثم اخترها هنا.','muted')]));
 }
 // Current configuration, always visible above the room; each chip opens its settings section.
 function renderConfig(s){
- const k=s.keys[s.examiner.provider]||{},ai=s.engine==='browser-use',saved=Object.values(s.keys).filter(x=>x.saved).length;
+ const lead=s.models.find(m=>m.id===s.roles.examiner),k=(lead&&s.model_keys[lead.id])||{},ai=s.engine==='browser-use',saved=Object.values(s.keys).filter(x=>x.saved).length;
  const chips=[
   ['set-engine','الفاحص (بصير)',ai?'نموذج ذكاء اصطناعي · الروابط حتمية':'حتمي · Playwright',ai],
-  ['set-model','النموذج',ai?(NAMES[s.examiner.provider]+(s.examiner.model?' · '+s.examiner.model:' · لم يُحدَّد')):'غير مستخدم',ai&&!s.examiner.model],
-  ['set-keys','المفاتيح',saved?saved+' محفوظ':'لا مفاتيح',ai&&!k.saved],
+  ['set-model','النماذج',s.models.length+' نموذج'+(ai?' · بصير: '+((s.models.find(m=>m.id===s.roles.examiner)||{}).name||'لم يُحدَّد'):''),ai&&!s.roles.examiner],
+  ['set-keys','مفاتيح المزوّدين',saved?saved+' محفوظ':'لا مفاتيح',ai&&lead&&!k.saved&&!(lead.base_url||'').startsWith('http://')],
   ['set-browser','المتصفح',s.show_examiner_window?'نافذة ظاهرة + بث حي':'بث حي داخل الغرفة'],
   ['set-target','المنصة المستهدفة','روابط · منصات بالدخول'],['set-sites','بيانات الدخول','المنصات المحفوظة'],
-  ['set-review','المراجعة بالنموذجين',(s.review.openai_model||s.review.claude_model)?'مُعدّة':'غير مُعدّة']];
+  ['set-review','المراجعة بالنماذج',s.roles.review.length?s.roles.review.length+' نموذج':'غير مُعدّة']];
  $('#config').replaceChildren(...chips.map(([id,k2,v,warn])=>{const b=el('button',null,'chip-cfg'+(warn===true&&(id==='set-model'||id==='set-keys')?' warn':''));b.type='button';
   b.append(el('small',k2),el('b',v));b.addEventListener('click',()=>showSettings(true,id));return b;}));
 }
@@ -147,15 +168,38 @@ $('#keys').addEventListener('click',async e=>{
  const p=e.target.dataset&&e.target.dataset.del;if(!p)return;
  try{await saveSettings({keys:{[p]:null}});await loadSettings();$('#settings-status').textContent='حُذف مفتاح '+NAMES[p]+'.';}catch(err){$('#settings-status').textContent=err.message;}
 });
+function engineNote(i){$('#engine-note').textContent=i.engine==='browser-use'?'الفاحص نموذج '+(i.model||'لم يُحدَّد')+' عبر browser-use خلف بوابة السياسات؛ المراجع والحكم حتميان ومحليان.':'محلي فقط؛ لا يتصل بمنصات خارجية أو نماذج ذكاء اصطناعي.';}
+async function saveModels(models,extra){await saveSettings({models,roles:rolesFor(models),...(extra||{})});await loadSettings();
+ fetch('/api/info').then(r=>r.json()).then(engineNote).catch(()=>{});}
+function rolesFor(models){const ids=new Set(models.map(m=>m.id)),f=$('#settings-form');
+ const review=[...f.querySelectorAll('input[name=review_model]:checked')].map(c=>c.value).filter(id=>ids.has(id));
+ const ex=$('#examiner-model').value;return {examiner:ids.has(ex)?ex:'',review};}
+$('#m-kind').addEventListener('change',()=>{$('#m-base-row').hidden=$('#m-kind').value!=='openai-compatible';});
+$('#m-add').addEventListener('click',async()=>{
+ const name=$('#m-name').value.trim(),kind=$('#m-kind').value,model=$('#m-model').value.trim(),key=$('#m-key').value.trim();
+ if(!name||!model){$('#settings-status').textContent='اكتب الاسم ومعرّف النموذج.';return;}
+ const entry={id:slug(name,new Set(S.models.map(m=>m.id))),name,kind,model};
+ if(kind==='openai-compatible')entry.base_url=$('#m-base').value.trim();
+ try{await saveModels([...S.models,entry],key?{model_keys:{[entry.id]:key}}:{});
+  for(const i of ['#m-name','#m-model','#m-key','#m-base'])$(i).value='';$('#add-model').open=false;
+  $('#settings-status').textContent='أُضيف «'+name+'». اختبر الاتصال، ثم اختر دوره.';}
+ catch(err){$('#settings-status').textContent=err.message;}
+});
+$('#models').addEventListener('click',async e=>{
+ const t=e.target;if(!t.dataset)return;
+ if(t.dataset.delModel){const m=S.models.find(x=>x.id===t.dataset.delModel);
+  try{await saveModels(S.models.filter(x=>x.id!==m.id));$('#settings-status').textContent='حُذف «'+m.name+'» ومفتاحه.';}catch(err){$('#settings-status').textContent=err.message;}}
+ if(t.dataset.test){const st=t.parentElement.querySelector('.st');t.disabled=true;st.textContent='يجري الاختبار…';st.className='st';
+  try{const r=await fetch('/api/models/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:t.dataset.test})});
+   const x=await r.json();st.textContent=x.ok?'متصل ✓ ردّ النموذج: '+x.reply:'تعذّر: '+(x.error||'خطأ');st.className='st '+(x.ok?'ok':'bad');}
+  catch(err){st.textContent='تعذّر: '+err.message;st.className='st bad';}finally{t.disabled=false;}}
+});
 $('#settings-form').addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target,keys={};
- for(const i of f.querySelectorAll('input[type=password]'))if(i.value.trim())keys[i.name.slice(4)]=i.value.trim();
+ for(const i of f.querySelectorAll('#keys input[type=password]'))if(i.value.trim())keys[i.name.slice(4)]=i.value.trim();
  try{
-  await saveSettings({engine:f.engine.value,show_examiner_window:f.show_examiner_window.checked,
-   examiner:{provider:f.provider.value,model:f.model.value.trim()},
-   review:{openai_model:f.openai_model.value.trim(),claude_model:f.claude_model.value.trim()},keys});
+  await saveSettings({engine:f.engine.value,show_examiner_window:f.show_examiner_window.checked,roles:rolesFor(S.models),keys});
   await loadSettings();$('#settings-status').textContent='حُفظت الإعدادات وتسري على التشغيل التالي.';
-  const i=await (await fetch('/api/info')).json();
-  $('#engine-note').textContent=i.engine==='browser-use'?'الفاحص نموذج '+i.model+' عبر browser-use خلف بوابة السياسات؛ المراجع والحكم حتميان ومحليان.':'محلي فقط؛ لا يتصل بمنصات خارجية أو نماذج ذكاء اصطناعي.';
+  engineNote(await (await fetch('/api/info')).json());
  }catch(err){$('#settings-status').textContent=err.message;}
 });

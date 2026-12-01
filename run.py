@@ -97,6 +97,29 @@ def execute(rid, mode, args):
                 RUNS.pop(k, None)
 
 
+def test_model(mid):
+    """Ask one registry model for a one-word reply. Never returns or logs the key; errors are named, not dumped."""
+    from urllib.error import HTTPError, URLError
+    import llm, settings
+    m = settings.find_model(settings.load(), mid) if isinstance(mid, str) else None
+    if not m:
+        return {'ok': False, 'error': 'نموذج غير موجود'}
+    key, _ = settings.KeyStore().model_key(m)
+    if not key and llm.needs_key(m):
+        return {'ok': False, 'error': 'لا يوجد مفتاح لهذا النموذج'}
+    try:
+        reply = llm.chat(m, key or '', 'Reply with the single word OK.', 'ping', 16,
+                         lambda u, h, p: llm.http(u, h, p, timeout=30))
+    except HTTPError as e:
+        return {'ok': False, 'error': f'رفضت الخدمة الطلب (HTTP {e.code})' + (' — تحقّق من المفتاح' if e.code in (401, 403) else
+                                                                           ' — تحقّق من معرّف النموذج' if e.code == 404 else '')}
+    except (URLError, OSError):
+        return {'ok': False, 'error': 'تعذّر الوصول إلى الخدمة — تحقّق من العنوان والاتصال'}
+    except (ValueError, KeyError, TypeError, AttributeError, IndexError):
+        return {'ok': False, 'error': 'ردّ غير متوقع من الخدمة'}
+    return {'ok': True, 'reply': ' '.join(str(reply).split())[:40] or '(فارغ)'}
+
+
 def read_json(env, limit):
     if not env.get('CONTENT_TYPE', '').startswith('application/json'):
         raise ValueError('صيغة غير مدعومة')
@@ -146,7 +169,7 @@ def serve(env, start):
         cfg = effective()
         pub = public_key(REPORTS)  # the public half only: anyone may check a report with it, nobody can sign
         return js({'version': VERSION, 'engine': cfg['engine'],
-                   'model': f"{cfg['provider']}:{cfg['model']}" if cfg['engine'] == 'browser-use' else '',
+                   'model': f"{cfg['provider']}:{cfg['model']}" if cfg['engine'] == 'browser-use' and cfg['model'] else '',
                    'sign_key': pub, 'sign_fingerprint': fingerprint(pub)})
     if path == '/api/settings':
         import settings
@@ -171,6 +194,14 @@ def serve(env, start):
             except (ValueError, AttributeError) as e:
                 return js({'error': str(e)}, '400 Bad Request')
             return js(settings.public_view())
+    if path == '/api/models/test' and method == 'POST':  # one tiny call to the chosen model, started by the user
+        if env.get('HTTP_ORIGIN') != ORIGIN:
+            return js({'error': 'الطلب يجب أن يأتي من لوحة رقيب المحلية'}, '403 Forbidden')
+        try:
+            body = read_json(env, 1024)
+        except (ValueError, AttributeError) as e:
+            return js({'error': str(e)}, '400 Bad Request')
+        return js(test_model(body.get('id')))
     if path == '/api/platforms' and method == 'GET':
         from platform_audit import platforms, public
         try:

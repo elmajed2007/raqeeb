@@ -218,6 +218,12 @@ class Signatures(unittest.TestCase):
 
 
 class StoppedRuns(unittest.TestCase):
+    def setUp(self):  # run.py may have been imported by another test module first: give this class its own folder
+        self._reports, run.REPORTS = run.REPORTS, Path(tempfile.mkdtemp()) / 'reports'
+
+    def tearDown(self):
+        run.REPORTS = self._reports
+
     def test_a_stopped_run_leaves_a_signed_record_without_secrets(self):
         class Boom:
             type, names = 'platform', ('platform',)
@@ -227,7 +233,7 @@ class StoppedRuns(unittest.TestCase):
                 ctx.emit('examiner', 'بدأ')
                 raise TimeoutError('Timeout 15000ms exceeded while typing s3cr3t-pass\ncall log: ...')
 
-        rid = 'e' * 32
+        rid = uuid.uuid4().hex
         run.RUNS[rid] = {'state': 'running', 'events': []}
         try:
             run.execute(rid, Boom(), {})

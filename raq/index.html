@@ -1,5 +1,5 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"><script defer src="/robots.js"></script><script defer src="/room.js"></script><script defer src="/app.js"></script><title>رقيب | غرفة عمليات التدقيق</title></head><body><main class="wrap">
-<header class="top"><div class="brand"><svg class="mark" aria-hidden="true" viewBox="0 0 120 120" width="44" height="44"><polygon points="60,12 101.57,36 101.57,84 60,108 18.43,84 18.43,36" fill="none" stroke="#22d3ee" stroke-width="8" stroke-linejoin="round"/><path d="M24 60 Q60 26 96 60 Q60 94 24 60 Z" fill="none" stroke="#e6f1fa" stroke-width="6" stroke-linejoin="round"/><circle cx="60" cy="60" r="13" fill="none" stroke="#ff8a1f" stroke-width="6"/><circle cx="60" cy="60" r="5" fill="#22d3ee"/><path d="M70 70 L84 84" stroke="#ff8a1f" stroke-width="7" stroke-linecap="round"/></svg><div><small>RAQEEB 0.10 · DUAL-AGENT AUDIT ROOM</small><h1>غرفة عمليات رقيب</h1></div></div>
+<header class="top"><div class="brand"><svg class="mark" aria-hidden="true" viewBox="0 0 120 120" width="44" height="44"><polygon points="60,12 101.57,36 101.57,84 60,108 18.43,84 18.43,36" fill="none" stroke="#22d3ee" stroke-width="8" stroke-linejoin="round"/><path d="M24 60 Q60 26 96 60 Q60 94 24 60 Z" fill="none" stroke="#e6f1fa" stroke-width="6" stroke-linejoin="round"/><circle cx="60" cy="60" r="13" fill="none" stroke="#ff8a1f" stroke-width="6"/><circle cx="60" cy="60" r="5" fill="#22d3ee"/><path d="M70 70 L84 84" stroke="#ff8a1f" stroke-width="7" stroke-linecap="round"/></svg><div><small>RAQEEB 0.11 · DUAL-AGENT AUDIT ROOM</small><h1>غرفة عمليات رقيب</h1></div></div>
 <div class="acts"><button class="btn ok" data-mode="normal">تشغيل الحالة السليمة</button><button class="btn bad" data-mode="fault">تشغيل حالة خلل الإجمالي</button><button type="button" class="btn" id="open-settings" aria-expanded="false" aria-controls="settings">⚙ الإعدادات</button></div></header>
 <form class="audit" id="audit-form" role="search" aria-label="تدقيق رابط"><label for="target-url">دقّق رابطًا</label><input id="target-url" type="url" dir="ltr" required placeholder="https://… أو http://localhost:8069/…" spellcheck="false"><button class="btn ok" id="audit-go">دقّق الرابط</button><span class="muted">قراءة فقط: يفتح بصير وبرهان الرابط ويفحصانه دون نقر أو إدخال. في تطبيق رقيب، افتح الرابط في «المستعرض» ليُدقَّق بجلسة دخولك. تُحفظ لقطة الصفحة دليلًا مع التقرير.</span></form>
 <form class="audit platform" id="platform-form" hidden aria-label="تدقيق منصة بالدخول"><label for="platform-select">دقّق منصة</label><select id="platform-select"></select><button class="btn ok" id="platform-go">ادخل ونفّذ</button><span class="muted" id="platform-note">يدخل بصير بحسابك المحفوظ ويُدخل البيانات ويحلّلها، ثم يتحقق برهان من الأثر في متصفح مستقل دون أن يكرر الإدخال.</span></form>
@@ -13,15 +13,23 @@
 <label class="opt"><input type="radio" name="engine" value="playwright"><span><b>حتمي</b> Playwright / Chromium — خطوات ثابتة من scenarios.json، دون نموذج أو مفتاح</span></label>
 <label class="opt"><input type="radio" name="engine" value="browser-use"><span><b>نموذج ذكاء اصطناعي</b> عبر browser-use — النموذج يكتب خلايا تمرّ كلها ببوابة السياسات</span></label>
 </fieldset>
-<fieldset id="set-model"><legend>02 · نموذج الذكاء الاصطناعي للفاحص</legend>
-<p class="muted">يُستخدم فقط حين يكون المحرك «نموذج ذكاء اصطناعي».</p>
-<label>المزوّد<select name="provider"><option value="anthropic">Anthropic</option><option value="openai">OpenAI</option><option value="google">Google</option></select></label>
-<label>اسم النموذج<input name="model" dir="ltr" spellcheck="false" placeholder="اكتب معرّف النموذج كما يسمّيه المزوّد"></label>
+<fieldset id="set-model"><legend>02 · النماذج</legend>
+<p class="muted">أضف أي عدد من نماذج الذكاء الاصطناعي: Anthropic وOpenAI وGoogle، أو أي خدمة متوافقة مع OpenAI (OpenRouter وDeepSeek وQwen وMistral وGroq وAzure)، أو نموذجًا على جهازك عبر Ollama أو LM Studio.</p>
+<ul id="models" class="models"></ul>
+<label>نموذج بصير (حين يكون المحرك «نموذج ذكاء اصطناعي»)<select name="examiner_model" id="examiner-model"></select></label>
+<details class="add-model" id="add-model"><summary>+ إضافة نموذج</summary>
+<label>الاسم الذي يظهر لك<input id="m-name" maxlength="60" placeholder="مثل: DeepSeek للمراجعة"></label>
+<label>المزوّد<select id="m-kind"><option value="anthropic">Anthropic</option><option value="openai">OpenAI</option><option value="google">Google Gemini</option><option value="openai-compatible">متوافق مع OpenAI (أي خدمة أو نموذج محلي)</option></select></label>
+<label id="m-base-row" hidden>عنوان الخدمة<input id="m-base" dir="ltr" spellcheck="false" placeholder="https://openrouter.ai/api/v1 أو http://localhost:11434/v1"></label>
+<label>معرّف النموذج<input id="m-model" dir="ltr" spellcheck="false" placeholder="كما يسمّيه المزوّد، مثل deepseek-chat أو qwen2.5:14b"></label>
+<label>المفتاح<input id="m-key" type="password" dir="ltr" autocomplete="new-password" placeholder="اختياري لنموذج على جهازك؛ ولنماذج Anthropic وOpenAI وGoogle يُستعمل مفتاح المزوّد المشترك إن تُرك فارغًا"></label>
+<div class="buttons"><button type="button" class="btn" id="m-add">إضافة</button></div>
+</details>
 </fieldset>
-<fieldset id="set-keys"><legend>03 · مفاتيح المزوّدين</legend>
+<fieldset id="set-keys"><legend>03 · مفاتيح المزوّدين المشتركة</legend>
 <p class="muted" id="key-backend"></p>
 <div id="keys"></div>
-<p class="muted">لا يُعرض المفتاح بعد حفظه، ولا يُكتب في أي تقرير.</p>
+<p class="muted">يُستعمل مفتاح المزوّد لكل نموذج منه لا مفتاح خاصًّا له. لا يُعرض المفتاح بعد حفظه، ولا يُكتب في أي تقرير.</p>
 </fieldset>
 <fieldset id="set-browser"><legend>04 · المتصفح</legend>
 <label class="opt"><input type="checkbox" name="show_examiner_window"><span><b>إظهار نافذة متصفح بصير</b> أثناء العمل، إضافةً إلى البث الحي داخل الغرفة</span></label>
@@ -39,10 +47,9 @@
 <label>كلمة المرور<input id="site-pass" type="password" dir="ltr" autocomplete="new-password"></label>
 <div class="buttons"><button type="button" class="btn" id="site-save">حفظ بيانات الدخول</button></div>
 </fieldset>
-<fieldset id="set-review"><legend>06 · المراجعة الاختيارية بالنموذجين</legend>
-<p class="muted">بعد التشغيل، يقرأ نموذجا OpenAI وClaude التقرير الموقّع ويعلّقان عليه عبر <code dir="ltr">model_review.py</code>؛ لا يغيّران الحكم.</p>
-<label>نموذج OpenAI<input name="openai_model" dir="ltr" spellcheck="false"></label>
-<label>نموذج Claude<input name="claude_model" dir="ltr" spellcheck="false"></label>
+<fieldset id="set-review"><legend>06 · المراجعة الاختيارية بالنماذج</legend>
+<p class="muted">بعد التشغيل، يقرأ كل نموذج تختاره هنا التقرير الموقّع ويعلّق عليه عبر <code dir="ltr">model_review.py</code>، وتظهر آراؤها جنبًا إلى جنب. لا تغيّر الحكم. حتى 5 نماذج.</p>
+<div id="review-models"></div>
 </fieldset>
 <fieldset id="set-sign"><legend>08 · مفتاح توقيع التقارير</legend>
 <p class="muted">يوقّع رقيب كل تقرير بمفتاح خاص لا يغادر جهازك. أعطِ المفتاح العام لمن يستلم التقارير ليتحقق منها:

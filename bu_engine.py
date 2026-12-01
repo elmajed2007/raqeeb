@@ -19,31 +19,23 @@ LLM_OVERRIDE = None  # tests inject a scripted Pydantic AI model here; never a d
 
 
 def resolve_llm():
-    """The examiner's model from Settings (provider + model + that provider's key), built with an explicit key so
-    nothing is read from or written to the process environment. Never the bu-* gateway default (ADR-001)."""
+    """The model that leads BASEER: Settings → «النماذج» (role «بصير»), any provider kind, with its own key passed
+    explicitly so nothing is read from or written to the process environment. Never the bu-* gateway (ADR-001)."""
     if LLM_OVERRIDE is not None:
         return LLM_OVERRIDE
-    from settings import ConfigError, KeyStore, effective
-    cfg = effective()
-    provider, model = cfg['provider'], cfg['model']
-    if not model or model.startswith('bu-'):
+    from llm import needs_key, pydantic_model
+    from settings import KINDS, ConfigError, KeyStore, examiner_model
+    m = examiner_model()
+    if not m or not m['model'] or m['model'].startswith('bu-'):
         raise ConfigError('اختر نموذج الفاحص من الإعدادات قبل التشغيل بمحرك browser-use')
-    key = KeyStore().get(provider)
-    if not key:
-        raise ConfigError(f'لا يوجد مفتاح {provider} محفوظ؛ أضفه من الإعدادات')
-    if provider == 'anthropic':
-        from pydantic_ai.models.anthropic import AnthropicModel
-        from pydantic_ai.providers.anthropic import AnthropicProvider
-        return AnthropicModel(model, provider=AnthropicProvider(api_key=key))
-    if provider == 'openai':
-        from pydantic_ai.models.openai import OpenAIResponsesModel
-        from pydantic_ai.providers.openai import OpenAIProvider
-        return OpenAIResponsesModel(model, provider=OpenAIProvider(api_key=key))
-    if provider == 'google':
-        from pydantic_ai.models.google import GoogleModel
-        from pydantic_ai.providers.google import GoogleProvider
-        return GoogleModel(model, provider=GoogleProvider(api_key=key))
-    raise ConfigError('مزوّد غير معروف: ' + provider)
+    if m['kind'] not in KINDS:
+        raise ConfigError('مزوّد غير معروف: ' + m['kind'])
+    if m['kind'] == 'openai-compatible' and not m.get('base_url'):
+        raise ConfigError('النموذج المتوافق مع OpenAI يحتاج عنوان خدمة؛ أضفه في «⚙ الإعدادات ← النماذج»')
+    key, _ = KeyStore().model_key(m)
+    if not key and needs_key(m):
+        raise ConfigError(f'لا يوجد مفتاح للنموذج «{m["name"]}»؛ أضفه من الإعدادات')
+    return pydantic_model(m, key)
 
 
 def task_for(case, entry):
